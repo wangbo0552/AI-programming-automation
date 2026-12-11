@@ -2,12 +2,13 @@
 # Initialize the ai-workflow workspace inside a repository.
 #
 # Usage:
-#   bash scripts/init_workspace.sh [target-repo] [--force] [--force-config]
+#   bash scripts/init_workspace.sh [target-repo] [--force] [--force-config] [--with-skeletons]
 #
 # Copies the generic helper scripts into <repo>/.claude/ai/, creates
 # workflow.env from the template when missing, and excludes only the generated
 # .claude/ai/ directory from git locally. Idempotent: existing files are kept
 # unless --force (scripts) or --force-config (workflow.env) is given.
+# --with-skeletons also creates baseline.md, plan.md and ledger.md when missing.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,11 +17,12 @@ EXCLUDE_ENTRY=".claude/ai/"
 
 usage()
 {
-    printf 'usage: %s [target-repo] [--force] [--force-config]\n' "$0"
+    printf 'usage: %s [target-repo] [--force] [--force-config] [--with-skeletons]\n' "$0"
 }
 
 FORCE=0
 FORCE_CONFIG=0
+WITH_SKELETONS=0
 TARGET=""
 TARGET_COUNT=0
 for arg in "$@"; do
@@ -30,6 +32,9 @@ for arg in "$@"; do
             ;;
         --force-config)
             FORCE_CONFIG=1
+            ;;
+        --with-skeletons)
+            WITH_SKELETONS=1
             ;;
         -h|--help)
             usage
@@ -100,6 +105,12 @@ done
 copy_file \
     "$PLUGIN_ROOT/templates/workflow.env.example" \
     "$WORK_DIR/workflow.env" "$FORCE_CONFIG" || STATUS=1
+
+if [ "$WITH_SKELETONS" -eq 1 ]; then
+    for name in baseline.md plan.md ledger.md; do
+        copy_file "$PLUGIN_ROOT/templates/$name" "$WORK_DIR/$name" 0 || STATUS=1
+    done
+fi
 
 if [ -f "$WORK_DIR/verify.sh" ]; then
     chmod +x "$WORK_DIR/verify.sh" 2>/dev/null || true

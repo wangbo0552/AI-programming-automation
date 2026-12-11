@@ -32,8 +32,9 @@ bash ../AI-programming-automation/scripts/init_workspace.sh .
 bash .claude/ai/verify.sh full
 ```
 
-Expected: `RESULT: PASS`, or a clear configured failure. It must not report
-`missing config`.
+Expected: `RESULT: PASS` once commands are configured, or `RESULT: SKIP`
+(exit 3) while the workspace is still empty. It must not report
+`missing config`. The run also writes a summary under `.claude/ai/logs/`.
 
 ## 4. Trigger each skill
 

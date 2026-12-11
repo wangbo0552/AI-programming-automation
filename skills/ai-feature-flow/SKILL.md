@@ -9,7 +9,7 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；新�
 
 - 新功能、功能移植/克隆、数据迁移、跨模块重构、涉及删除/并发/持久化的事务型修复：**先用本技能判定 Tier，再按级执行**；Tier 2 才走完整流程，Tier 0/1 不套完整仪式。
 - 单模块小改动可以是 Tier 1；不要因为“是新功能”就跳过判级。
-- `superpowers:brainstorming` 只在产品决策不明确时使用。它的会话启动钩子可能先触发，但不能替代本流程的基线与门禁。
+- 若环境提供 `superpowers:brainstorming`，只在产品决策不明确时使用；它的会话启动钩子可能先触发，但不能替代本流程的基线与门禁。
 - 用户明确说“用 ai-feature-flow / 按工作流做”时，跳过 brainstorm，直接判定 Tier 并进入对应阶段。
 
 ## 先分级
@@ -36,7 +36,7 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；新�
 
 ### Phase 0 基线（Tier 2 必须）
 
-- 首次在新仓库使用时，先初始化工作台：`bash <plugin-root>/scripts/init_workspace.sh <repo>`。`<plugin-root>` 是本 skill 加载时给出的 base directory 的上两级。它会把 `verify.sh`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py` 与 `workflow.env` 落到 `<repo>/.claude/ai/`，并只把 `.claude/ai/` 加入 `.git/info/exclude`。
+- 首次在新仓库使用时，先初始化工作台：`bash <plugin-root>/scripts/init_workspace.sh <repo>`。`<plugin-root>` 是本 skill 加载时给出的 base directory 的上两级。它会把 `verify.sh`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py` 与 `workflow.env` 落到 `<repo>/.claude/ai/`，并只把 `.claude/ai/` 加入 `.git/info/exclude`；加 `--with-skeletons` 可同时生成 `baseline.md`、`plan.md`、`ledger.md` 骨架。
 - fetch 最新主分支，确认起点。
 - 在干净基线运行现有测试，记录命令、用例数、断言数与已知失败。
 - 登记已知红与 flaky；基线失败不等于本次失败，但必须有清单。
@@ -67,7 +67,7 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；新�
 - 每轮批量评审固定四项检查：diff 面是否在白名单内、死代码、重复造轮、测试证据。
 - 每批跑一次与主分支的行为差异审计。
 - 账本记录：任务、commit、测试证据、裁决、偏差。
-- 同一失败连续 3 次，停止重试，转 systematic-debugging。
+- 同一失败连续 3 次，停止重试；若环境提供 `systematic-debugging` 则转入，否则按“复现 → 最小化 → 假设 → 验证”自查。
 
 ### Phase 3 整分支终审
 

@@ -2,9 +2,10 @@
 """Format only changed lines, avoiding whole-repository churn.
 
 Usage:
-  python format_changed.py            # format changed lines + untracked new files
-  python format_changed.py --dry-run  # check only, do not write
-  python format_changed.py --all      # format whole files (new or small files)
+  python format_changed.py                  # worktree + index vs HEAD, plus untracked files
+  python format_changed.py --dry-run        # check only, do not write
+  python format_changed.py --base main      # branch changes vs the merge-base with main
+  python format_changed.py --all            # format whole files (new or small files)
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ import subprocess
 import sys
 
 EXTS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"}
+GLOBS = ["*.c", "*.cc", "*.cpp", "*.cxx", "*.h", "*.hh", "*.hpp", "*.hxx"]
 HUNK_RE = re.compile(r"\+(\d+)(?:,(\d+))?")
 
 
@@ -48,23 +50,29 @@ def find_clang_format() -> str:
     raise SystemExit("clang-format not found; set CLANG_FORMAT or install clang-format")
 
 
-def changed_ranges(root: str) -> dict[str, list[tuple[int, int]]]:
+def changed_ranges(root: str, base: str | None = None) -> dict[str, list[tuple[int, int]]]:
+    revision = f"{base}...HEAD" if base else "HEAD"
     result = git(
         root,
         "diff",
         "--unified=0",
         "--no-color",
         "--diff-filter=ACMR",
+        revision,
         "--",
-        "*.c",
-        "*.cc",
-        "*.cpp",
-        "*.cxx",
-        "*.h",
-        "*.hh",
-        "*.hpp",
-        "*.hxx",
+        *GLOBS,
     )
+    if result.returncode != 0 and not base:
+        # Unborn HEAD (no commits yet): fall back to worktree vs index.
+        result = git(
+            root,
+            "diff",
+            "--unified=0",
+            "--no-color",
+            "--diff-filter=ACMR",
+            "--",
+            *GLOBS,
+        )
     if result.returncode != 0:
         raise SystemExit(result.stderr.strip())
 
@@ -115,6 +123,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Format only changed lines")
     parser.add_argument("--dry-run", action="store_true", help="check only, do not write")
     parser.add_argument("--all", action="store_true", help="format whole file instead of changed lines")
+    parser.add_argument("--base", help="compare branch changes against this ref (e.g. main)")
     args = parser.parse_args()
 
     root = subprocess.run(
@@ -129,7 +138,7 @@ def main() -> int:
         return 2
 
     cf = find_clang_format()
-    targets = changed_ranges(root)
+    targets = changed_ranges(root, args.base)
     for path in untracked_files(root):
         targets.setdefault(path, [])
 

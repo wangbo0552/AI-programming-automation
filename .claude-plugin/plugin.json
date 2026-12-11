@@ -1,6 +1,6 @@
 {
   "name": "ai-workflow",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A disciplined AI programming workflow: task tiering, baseline contracts, verification gates, risk review and session budgets.",
   "author": {
     "name": "bo.wang"

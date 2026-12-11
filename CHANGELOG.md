@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here.
 
+## 0.1.2 - 2026-12-11
+
+### Added
+
+- `scripts/check.sh`: single local/CI check entry (shell syntax, shellcheck, Python compile, unit tests, plugin validation; optional tools skip with a notice).
+- `templates/baseline.md` and `templates/plan.md`; `init_workspace.sh --with-skeletons` generates the baseline, plan and ledger skeletons.
+- `verify.sh`: per-run summary artifact under `.claude/ai/logs/summary-*.md`, configurable `ERROR_PATTERN`, and `--allow-empty` for intentional no-op runs.
+- Ledger review provenance (implementer/reviewer model and session).
+- CI matrix: Python 3.10/3.12 on Ubuntu plus a Windows job.
+
+### Changed
+
+- `verify.sh` now runs configured commands from the repository root and reports `RESULT: SKIP` (exit 3) when no step is configured; `RESULT: PASS` requires at least one executed step.
+- `format_changed.py` covers staged changes (`git diff HEAD`) and accepts `--base <ref>` for branch-wide checks.
+- Skills document the optional `superpowers` fallback, the new `verify.sh` exit codes and `--with-skeletons`.
+- README, CLAUDE snippet and examples describe the new check entry and error pattern.
+
+### Fixed
+
+- Build commands could run in the caller's directory instead of the repository root.
+- Changed-line formatting silently ignored staged and already-committed branch changes.
+
 ## 0.1.1 - 2026-12-11
 
 ### Added
