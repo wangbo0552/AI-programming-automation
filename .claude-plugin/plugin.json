@@ -1,6 +1,6 @@
 {
   "name": "ai-workflow",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A disciplined AI programming workflow: task tiering, baseline contracts, verification gates, risk review and session budgets.",
   "author": {
     "name": "bo.wang"
@@ -10,6 +10,9 @@
   "license": "MIT",
   "keywords": [
     "ai-workflow",
+    "feature-workflow",
+    "migration",
+    "porting",
     "code-review",
     "verification",
     "testing",

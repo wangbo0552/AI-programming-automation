@@ -38,21 +38,18 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 ## 快速开始
 
-1. 取得脚本：
+1. 初始化工作台（推荐，一条命令完成脚本复制、配置生成与本地 git 排除）：
 
    ```bash
    git clone https://github.com/wangbo0552/AI-programming-automation.git
-   mkdir -p .claude/ai
-   cp AI-programming-automation/scripts/* .claude/ai/
+   bash AI-programming-automation/scripts/init_workspace.sh /path/to/your/repo
    ```
+
+   脚本可重复执行：已有文件默认保留；`--force` 覆盖脚本，`--force-config` 覆盖 `workflow.env`。它只把生成的 `.claude/ai/` 加入仓库本地 git 排除，不会隐藏 `.claude/` 下的其他配置。
 
 2. 配置构建与测试命令：
 
-   ```bash
-   cp AI-programming-automation/templates/workflow.env.example .claude/ai/workflow.env
-   ```
-
-   编辑 `workflow.env`，填入项目自己的构建命令和测试可执行文件。
+   编辑 `/path/to/your/repo/.claude/ai/workflow.env`，填入项目自己的构建命令和测试可执行文件。
 
 3. 合并规则片段：
 
@@ -76,7 +73,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - Tier 1：≤4 任务、单模块、无删除/并发/持久化，内联 + 定向验证；
 - Tier 2：跨模块、>4 任务、删除/恢复/锁/事务，走完整流程。
 
-触发示例：`用 ai-feature-flow 做这个跨模块功能`。
+触发示例：`用 ai-feature-flow 做这个跨模块功能`、`把参考项目的这个功能移植过来`、`实现这个新功能`。
 
 ### `ai-verify`
 
@@ -85,7 +82,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - 没有运行输出，不得说“通过”；
 - 报告必须含命令、退出码、用例数/断言数；
 - 已知红与新增失败分开处理；
-- 改动触及界面渲染时补 UI 冒烟。
+- 改动触及界面渲染时补 UI 冒烟；Windows 原生客户端可从 `templates/ui-smoke/` 起步。
 
 触发示例：`按 ai-verify 验证一下`。
 
@@ -94,7 +91,9 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 整分支或高风险改动终审清单：数据安全、崩溃窗口、并发锁、事务、路径安全、既有行为、侵入性、测试覆盖、线程与 UI。
 
 - 独立上下文 + 与实现不同的模型；
+- 输入只给分支 diff、新增文件清单、基线契约与计划，不喂全仓；
 - 每条发现必须有 `file:line`、失败场景与修复建议；
+- 评审预算用可观测口径（覆盖文件 ≤ 20 个、发现 ≤ 15 条、列出未覆盖项）；第三方库内部与参考实现既有局限不计为本次缺陷；
 - 先验证发现，再修复。
 
 触发示例：`用 ai-risk-review 终审这个分支`。
@@ -103,10 +102,11 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 | 脚本 | 用途 |
 |---|---|
+| `scripts/init_workspace.sh` | 一次性初始化项目工作台：复制脚本、生成 `workflow.env`、写入本地 git 排除 |
 | `scripts/verify.sh` | 配置驱动的构建/测试运行器，输出统一证据与退出码 |
 | `scripts/behavior_diff.py` | 与主分支的差异审计：公共 API、测试、文档、大改动、共享文件 |
 | `scripts/format_changed.py` | 只格式化 git 改动行，避免全仓重排 |
-| `scripts/session_metrics.py` | 从 Claude Code 会话转录统计成本、时长、工具调用与构建/测试次数 |
+| `scripts/session_metrics.py` | 从会话转录统计成本、时长、工具调用、构建/测试次数、token 与子代理开销 |
 
 `verify.sh` 通过 `.claude/ai/workflow.env` 配置：
 
@@ -124,7 +124,11 @@ GUI_SMOKE_CMD=""
 | 模板 | 用途 |
 |---|---|
 | `templates/workflow.env.example` | `verify.sh` 的配置样例 |
-| `templates/CLAUDE.snippet.md` | 可并入项目 `CLAUDE.md` 的通用规则 |
+| `templates/CLAUDE.snippet.md` | 可并入项目 `CLAUDE.md` 的通用规则（含流程优先级） |
+| `templates/review-brief.md` | 独立评审 brief：输入裁剪、两阶段评审、预算与严重度门禁 |
+| `templates/port-task-brief.md` | 移植/克隆任务 brief：参考清单、复制 + 定向 diff、保真检查表 |
+| `templates/ledger.md` | 账本骨架：任务、偏差、评审发现、Phase 6 四项指标 |
+| `templates/ui-smoke/` | Windows UI Automation 冒烟驱动（JSON 步骤、控件发现、截图） |
 | `templates/personal-test/` | 个人测试体系骨架：运行器、覆盖地图、测试计划模板 |
 
 个人测试体系的思路：测试工程放在不进主仓库的独立目录，提供 quick/full/report/regression/sync-check 五种模式，并用已知红与 flaky 清单区分别人的失败和自己的回归。
@@ -172,6 +176,7 @@ GUI_SMOKE_CMD=""
 │   ├── ai-verify/SKILL.md
 │   └── ai-risk-review/SKILL.md
 ├── scripts/
+│   ├── init_workspace.sh
 │   ├── verify.sh
 │   ├── behavior_diff.py
 │   ├── format_changed.py
@@ -179,6 +184,10 @@ GUI_SMOKE_CMD=""
 ├── templates/
 │   ├── workflow.env.example
 │   ├── CLAUDE.snippet.md
+│   ├── review-brief.md
+│   ├── port-task-brief.md
+│   ├── ledger.md
+│   ├── ui-smoke/
 │   └── personal-test/
 ├── examples/minimal/
 ├── tests/
@@ -194,9 +203,10 @@ GUI_SMOKE_CMD=""
 本地检查：
 
 ```bash
+bash -n scripts/init_workspace.sh
 bash -n scripts/verify.sh
 bash -n templates/personal-test/run.example.sh
-shellcheck -S error scripts/verify.sh templates/personal-test/run.example.sh
+shellcheck -S error scripts/init_workspace.sh scripts/verify.sh templates/personal-test/run.example.sh
 python -m compileall -q scripts tests
 python -m unittest discover -s tests -v
 claude plugin validate .
@@ -209,8 +219,8 @@ CI 在 push 与 PR 时运行同一套检查：`.github/workflows/validate.yml`�
 发布版本：
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
 ## 安全与脱敏
@@ -225,7 +235,8 @@ git push origin v0.1.0
 - Claude Code 插件格式；技能按描述按需加载。
 - 脚本需要 bash 与 Python 3.10+。
 - `format_changed.py` 需要 clang-format；可通过 `CLANG_FORMAT` 指定路径。
-- `session_metrics.py` 默认读取 `~/.claude/projects/<project-slug>` 下的会话转录。
+- `session_metrics.py` 默认读取 `~/.claude/projects/<project-slug>` 下的会话转录，并合并 `<session>/subagents/agent-*.jsonl` 子代理开销。
+- `templates/ui-smoke/uia_smoke.ps1` 需要 Windows PowerShell 5.1+ 与可访问的桌面会话。
 
 ## License
 

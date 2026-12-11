@@ -137,8 +137,11 @@ flowchart LR
 ## 8. 评审独立性
 
 - 终审使用独立上下文，且模型与实现者不同；同一模型换上下文不算独立。
-- 评审输入是整分支 diff + 基线契约，不是实现者自述。
-- 每条发现必须有 `file:line`、失败场景与修复建议。
+- 评审输入是整分支 diff、新增文件清单、基线契约与计划，不是实现者自述，也不是整个仓库。
+- 移植/克隆类先做机械 fidelity diff，再做风险评审；两类问题不要混在一起。
+- 第三方库内部实现与参考实现既有局限属于 out of scope，登记到账本而不是计为本次缺陷。
+- 每条发现必须有 `file:line`、失败场景与修复建议；Critical/Important 逐条，Minor 汇总。
+- 评审预算用可观测口径：覆盖文件 ≤ 20 个、发现输出 ≤ 15 条、每阶段列出已覆盖/未覆盖项；超限先返回已有发现，避免无限扩读。
 - 高风险任务（删除、恢复、锁、事务）单独评审，不与普通任务合并。
 
 ## 9. 常见反模式
@@ -161,11 +164,11 @@ flowchart LR
    /plugin install ai-workflow --marketplace wangbo0552/AI-programming-automation
    ```
 
-2. 把 `scripts/` 复制到项目的 `.claude/ai/`。
-3. 把 `templates/workflow.env.example` 复制为 `.claude/ai/workflow.env` 并填写构建与测试命令。
+2. 运行 `bash scripts/init_workspace.sh <repo>` 初始化 `.claude/ai/`（脚本、配置与本地 git 排除）。
+3. 编辑 `.claude/ai/workflow.env`，填写构建与测试命令。
 4. 把 `templates/CLAUDE.snippet.md` 的规则合并进项目 `CLAUDE.md`，保留项目专属部分。
 5. 先用一个 Tier 1 任务试点，再用一个 Tier 2 任务验证门禁。
-6. 用 `session_metrics.py` 记录基线，按月复盘。
+6. 用 `session_metrics.py`（含子代理转录）记录基线，按月复盘。
 
 ## 11. 边界
 

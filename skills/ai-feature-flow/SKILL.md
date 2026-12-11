@@ -1,9 +1,16 @@
 ---
 name: ai-feature-flow
-description: 用分级、门禁和账本编排一次非平凡软件变更。Orchestrate non-trivial changes with tiering, baseline contracts, planning, batched implementation, independent review and delivery gates; use for cross-module or high-risk work, not small single-module edits.
+description: 用分级、门禁和账本编排一次非平凡软件变更；新功能、功能移植/迁移、跨模块重构、高风险修复优先使用。Orchestrate non-trivial changes with tiering, baseline contracts, planning, batched implementation, independent review and delivery gates; use for new features, ports, migrations, cross-module or high-risk work, not small single-module edits.
 ---
 
 # AI Feature Flow
+
+## 何时使用与流程优先级
+
+- 新功能、功能移植/克隆、数据迁移、跨模块重构、涉及删除/并发/持久化的事务型修复：**先用本技能判定 Tier，再按级执行**；Tier 2 才走完整流程，Tier 0/1 不套完整仪式。
+- 单模块小改动可以是 Tier 1；不要因为“是新功能”就跳过判级。
+- `superpowers:brainstorming` 只在产品决策不明确时使用。它的会话启动钩子可能先触发，但不能替代本流程的基线与门禁。
+- 用户明确说“用 ai-feature-flow / 按工作流做”时，跳过 brainstorm，直接判定 Tier 并进入对应阶段。
 
 ## 先分级
 
@@ -29,12 +36,16 @@ description: 用分级、门禁和账本编排一次非平凡软件变更。Orch
 
 ### Phase 0 基线（Tier 2 必须）
 
+- 首次在新仓库使用时，先初始化工作台：`bash <plugin-root>/scripts/init_workspace.sh <repo>`。`<plugin-root>` 是本 skill 加载时给出的 base directory 的上两级。它会把 `verify.sh`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py` 与 `workflow.env` 落到 `<repo>/.claude/ai/`，并只把 `.claude/ai/` 加入 `.git/info/exclude`。
 - fetch 最新主分支，确认起点。
 - 在干净基线运行现有测试，记录命令、用例数、断言数与已知失败。
 - 登记已知红与 flaky；基线失败不等于本次失败，但必须有清单。
+- 若项目规则禁止自动构建，用一次提问换取“基线 + 交付”全流程构建授权，避免每阶段重复确认。
 - 写出“本次不能改变”的行为契约：公共 API、目录布局、错误码、删除语义、消息语言。
 - 写出模块边界白名单：允许修改的既有模块 + 新增文件清单。白名单外改动必须登记理由。
 - 用真实数据或真实配置跑只读探针：命名、元数据、权限、长路径、空目录、共享目录。
+- 同一配置存在多份时，先确认权威来源（哪个文件被运行时代码实际读取），不要按文件名猜。
+- 若项目声明了代码智能工具但索引不存在，先提示初始化或改用子代理宽读，不要假装索引可用。
 - 产出 `baseline.md`。
 
 没有基线结果，不进入设计定稿。
@@ -46,6 +57,7 @@ description: 用分级、门禁和账本编排一次非平凡软件变更。Orch
 - 计划必须包含：目标、范围/非目标、基线契约、模块边界、任务清单（每任务含测试与验证命令）、风险登记、手工验收清单。
 - 冻结公共接口、错误码、状态机；冻结后改动登记偏差。
 - 主计划只写约束与接口；逐行代码放任务 brief，避免执行者读长计划。
+- 移植/克隆类任务使用 `templates/port-task-brief.md`：参考文件清单 → 复制 → 逐文件 diff → 适配点 → 编译。
 
 ### Phase 2 实现
 
@@ -60,9 +72,15 @@ description: 用分级、门禁和账本编排一次非平凡软件变更。Orch
 ### Phase 3 整分支终审
 
 - 独立上下文 + 与实现不同的模型；禁止同上下文、同模型自评。
-- 输入是整分支 diff + 基线契约，不是实现者自述。
-- 按 `ai-risk-review` 的风险清单逐项过。
-- 每条发现必须有 `file:line`、失败场景、修复建议；先验证再修。
+- 输入裁剪：整分支 diff（`git diff --unified=3 <base>...HEAD`）+ 新增文件清单 + `baseline.md` + `plan.md` + 参考实现路径。不要把整个仓库或参考项目全量喂给评审者。
+- 分两步评审：
+  1. 机械 fidelity diff（仅移植/克隆类）：逐文件对照参考实现，只报漏逻辑、错信号、错状态机。
+  2. 风险评审：按 `ai-risk-review` 清单，只关注并发、生命周期、数据安全、回滚与路径。
+- 明确 out of scope：第三方库内部实现、参考实现既有设计限制。后者只登记到账本，不计为本次缺陷。
+- 可观测预算：覆盖文件不超过“变更文件 + 直接调用方”且 ≤ 20 个；发现输出 ≤ 15 条；每阶段列出已覆盖/未覆盖项。超出即交回已有发现，不要继续扩读。
+- 严重度门禁：Critical/Important 逐条，每条必须有 `file:line`、失败场景、修复建议；Minor 不必逐条，末尾汇总即可。
+- 先验证发现再修；接受的风险写入账本并注明接受人。
+- 评审 brief 可直接使用 `templates/review-brief.md`。
 
 ### Phase 4 基线审计
 
@@ -73,14 +91,19 @@ description: 用分级、门禁和账本编排一次非平凡软件变更。Orch
 ### Phase 5 验证与交付
 
 - 跑全量验证并保留输出：构建、测试、相关回归。
-- 改动触及界面渲染时补 UI 冒烟。
+- 改动触及界面渲染时补 UI 冒烟；Windows 原生客户端可用 `templates/ui-smoke/` 的 UIA 驱动模板。没有现成工具时，生成一次性脚本并保存到 `.claude/ai/`，不要只在会话里跑一次。
 - 只格式化改动行，确认没有范围外文件被修改。
 - 回填手工验收清单；未执行项写明原因与风险接受人。
 - 提交建议按模块分组，提交前给用户预审。
 
 ### Phase 6 复盘
 
-- 运行会话度量，记录：每任务构建次数、评审发现密度、完成后修复成本占比、手工验收关闭率。
+- 运行 `session_metrics.py`（含 `<session>/subagents/agent-*.jsonl` 子代理转录），用 `templates/ledger.md` 记录四项指标：
+  - 每任务构建次数 = 构建次数 / 任务数；
+  - 评审发现密度 = 发现数 / 改动千行；
+  - 完成后修复成本占比 = 评审 + 修复耗时 / 总耗时；
+  - 手工验收关闭率 = 已执行项 / 清单项。
+- 成本字段缺失时（如非 Anthropic 模型无 `cost-state`），用 token 与工具调用数代替，不要用 $0 下结论。
 - 只把跨会话仍然成立的结论写进项目规则或 memory。
 
 ## 硬规则
@@ -95,8 +118,13 @@ description: 用分级、门禁和账本编排一次非平凡软件变更。Orch
 
 ## 参考
 
+- `scripts/init_workspace.sh`
 - `skills/ai-verify/SKILL.md`
 - `skills/ai-risk-review/SKILL.md`
 - `templates/workflow.env.example`
 - `templates/CLAUDE.snippet.md`
+- `templates/review-brief.md`
+- `templates/port-task-brief.md`
+- `templates/ledger.md`
+- `templates/ui-smoke/`
 - `docs/METHODOLOGY.md`

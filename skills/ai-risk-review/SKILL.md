@@ -11,6 +11,14 @@ description: 整分支或高风险改动终审清单。Risk review for merges an
 - 输入是整分支 diff + 基线行为契约，不是实现者自述。
 - 每条发现先验证再修。
 
+## 评审范围与预算
+
+- 输入裁剪：`git diff --unified=3 <base>...HEAD` + 新增文件清单 + `baseline.md` + `plan.md`；不要读全仓或整个参考项目。缺少 `baseline.md`/`plan.md` 时，用分支 diff + 用户提供的契约代替，并在报告中注明缺失。
+- 移植/克隆类先做机械 fidelity diff，再做风险评审。
+- out of scope：第三方库内部实现、参考实现既有设计限制；登记到账本，不计为本次缺陷。
+- 可观测预算：覆盖文件 ≤ 20 个、发现输出 ≤ 15 条；每阶段列出已覆盖/未覆盖项，超出即交回已有发现。
+- Critical/Important 逐条；Minor 不必逐条，末尾汇总即可。
+
 ## 适用
 
 - 整分支终审
@@ -93,7 +101,7 @@ description: 整分支或高风险改动终审清单。Risk review for merges an
 path:line: <Critical|Important|Minor>: <问题>. <失败场景>. <修复建议>.
 ```
 
-只报能落到代码或测试的发现；不报风格偏好（除非影响语义）。没有发现就写“未发现可复现缺陷”，并说明覆盖了哪些风险项。
+只报能落到代码或测试的发现；不报风格偏好（除非影响语义）。Critical/Important 逐条给出 `file:line`、失败场景和修复建议；Minor 不必逐条，末尾汇总即可。没有发现就写“未发现可复现缺陷”，并说明覆盖了哪些风险项。
 
 ## 修复纪律
 

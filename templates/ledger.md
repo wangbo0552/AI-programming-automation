@@ -1,0 +1,40 @@
+# Ledger — `<task>`
+
+Keep this file under `<repo>/.claude/ai/ledger.md`. It is the only recovery
+source after a session restart or compaction.
+
+## Tasks
+
+| # | Task | Commit | Evidence | Status |
+|---|---|---|---|---|
+| 1 | `<task>` | `<sha>` | `<command + result>` | `<todo/doing/done>` |
+
+## Baseline contracts
+
+- Public API: `<what must not change>`
+- Directory layout: `<what must not change>`
+- Error codes / deletion semantics / message language: `<what must not change>`
+
+## Deviations
+
+| File | Change | Reason | Approved by |
+|---|---|---|---|
+| `<path>` | `<what changed>` | `<why the reference could not be followed>` | `<user/self>` |
+
+## Review findings
+
+| # | Finding | Severity | Verified | Disposition |
+|---|---|---|---|---|
+| 1 | `<path:line summary>` | `<Critical/Important/Minor>` | `<yes/no + evidence>` | `<fixed/accepted/rolled back>` |
+
+## Metrics (Phase 6)
+
+- Builds per task: `<builds / tasks>`
+- Review findings per 1k changed lines: `<findings / kloc>`
+- Post-completion fix ratio: `<review+fix time / total time>`
+- Manual acceptance closure: `<executed / checklist items>`
+- Token/cost note: `<tokens by model; cost-state missing if applicable>`
+
+## Open items
+
+- `<next action>` — `<owner>`
