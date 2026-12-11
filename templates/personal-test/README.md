@@ -50,13 +50,18 @@ Exit codes: `0 PASS`, `1 FAIL`, `2 usage/config`, `3 SKIP` (nothing executed).
 `personal-test.env` (see `personal-test.env.example`):
 
 ```bash
-PREFLIGHT_CMD="python ../scripts/preflight.py --config preflight.json"
+WORK_ROOT=""  # default: the git repository root
+PREFLIGHT_CMD="python .claude/ai/preflight.py --config .claude/ai/preflight.json"
 QUICK_CMD="ctest --output-on-failure -L quick"
 PERSONAL_CMD="ctest --output-on-failure"
 CLEANUP_CMD="rm -rf fixtures/tmp"
 SYNC_CHECK_CMD="diff -r project ../tests/project"
 REGRESSION_PATTERN="*.junit.xml"
 ```
+
+All commands run from `WORK_ROOT` (default: the git repository root), so
+relative paths in `CLEANUP_CMD` cannot accidentally target the caller's
+working directory.
 
 Use real storage paths and clean up the subtree the test created. Do not add
 environment-variable hooks to production code just for tests.

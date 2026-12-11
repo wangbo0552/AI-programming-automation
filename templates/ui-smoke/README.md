@@ -57,9 +57,9 @@ writes a per-step JSON report for `scripts/e2e_report.py`.
 | `find` | `idSuffix`, `name`, `text`, `regex` | print control type or fail |
 | `assert` | `idSuffix`, `name`, `text`, `regex` | fail when the element is absent/disabled |
 | `assert_text` | selector or `text`/`regex` | fail when the visible text does not match |
-| `wait_for` | selector or `text`/`regex`, `timeoutMs`, `intervalMs` | wait until visible; fails on timeout or process exit |
-| `expect_dialog` | `title` or `text`/`regex`, `button`, `timeoutMs` | wait for a dialog, optionally click a button |
-| `dismiss_dialog` | `button` (default `Confirm`) | expect and dismiss a dialog (in-window or top-level) |
+| `wait_for` | selector or `text`/`regex`, `timeoutMs`, `intervalMs` | wait until the element appears in the UI tree; fails on timeout or process exit |
+| `expect_dialog` | `title` or `text`/`regex` or `button`, optional `button`, `timeoutMs` | wait for a dialog, optionally click a button |
+| `dismiss_dialog` | `button` (default `Confirm`), optional `title`/`text` | find a window containing the button and click it (tries `OK`/`Cancel` as fallbacks) |
 | `toggle` | `idSuffix`/`name`, `state` (`on`/`off`) | set/verify a checkbox or radio button |
 | `get_state` | `idSuffix`/`name` | print the TogglePattern state |
 | `process_alive` | — | fail if the process or main window is gone |
@@ -76,6 +76,10 @@ A missing expected dialog is a failure unless `optional` is set.
 Start with `{"action": "dump", "filter": "<text>"}`. For Qt Widgets the
 `AutomationId` is the object-name path from the top-level widget, so
 `idSuffix` matching is usually the most stable selector.
+
+Save the steps file as UTF-8 (with or without BOM). The driver reads it with
+`-Encoding UTF8`; Windows PowerShell 5.1 would otherwise decode BOM-less UTF-8
+with the ANSI code page and corrupt CJK text.
 
 ## Elevation and UIPI
 

@@ -273,6 +273,19 @@ function Find-AnyElement([int]$processId, $idSuffix, $name, $text, $regex) {
     return $null
 }
 
+function Find-DialogByButton([int]$processId, [string]$buttonName) {
+    $fallback = $null
+    foreach ($window in (Get-AppWindows $processId)) {
+        $button = Find-Element $window $null $buttonName
+        if (-not $button) { continue }
+        if ($window.Current.NativeWindowHandle -ne $script:MainWindowHandle) {
+            return $window
+        }
+        $fallback = $window
+    }
+    return $fallback
+}
+
 function Find-Dialog([int]$processId, $title, $text, $regex) {
     foreach ($window in (Get-AppWindows $processId)) {
         $name = $window.Current.Name
@@ -345,8 +358,21 @@ function Invoke-ExpectDialog($step, [int]$index, [string]$label,
     [int]$processId) {
     $timeout = if ($step.timeoutMs) { [int]$step.timeoutMs } else { 10000 }
     $interval = if ($step.intervalMs) { [int]$step.intervalMs } else { 250 }
+    $dismiss = [bool]$step.dismiss -or ($step.action -eq "dismiss_dialog")
+    $buttonName = $step.button
+    if (-not $buttonName -and $dismiss) { $buttonName = "Confirm" }
+    $hasSelector = $step.title -or $step.text -or $step.regex
+    if (-not $hasSelector -and -not $buttonName) {
+        Fail ("step $index ($label): expect_dialog needs title/text/regex " +
+            "or a button name")
+    }
     $dialog = Wait-Until {
-        Find-Dialog $processId $step.title $step.text $step.regex
+        if ($hasSelector) {
+            Find-Dialog $processId $step.title $step.text $step.regex
+        }
+        else {
+            Find-DialogByButton $processId $buttonName
+        }
     } $timeout $interval "dialog" $processId
     if (-not $dialog) {
         if ($step.optional) {
@@ -358,14 +384,12 @@ function Invoke-ExpectDialog($step, [int]$index, [string]$label,
     }
     $dialogName = $dialog.Current.Name
     Write-Output ("step $index ($label): dialog '" + $dialogName + "'")
-    $buttonName = $step.button
-    if (-not $buttonName -and $step.dismiss) { $buttonName = "Confirm" }
     if ($buttonName) {
         $button = Find-Element $dialog $null $buttonName
-        if (-not $button -and $step.dismiss) {
+        if (-not $button -and $dismiss) {
             $button = Find-Element $dialog $null "OK"
         }
-        if (-not $button -and $step.dismiss) {
+        if (-not $button -and $dismiss) {
             $button = Find-Element $dialog $null "Cancel"
         }
         if (-not $button) {
@@ -405,7 +429,9 @@ try {
     # Assign first, then wrap: in Windows PowerShell 5.1 an inline
     # @(... | ConvertFrom-Json) keeps a JSON array as one element instead of
     # enumerating its steps.
-    $parsedSteps = Get-Content -Raw -Path $Steps | ConvertFrom-Json
+    # -Encoding UTF8 is required: Windows PowerShell 5.1 otherwise decodes a
+    # BOM-less UTF-8 steps file with the ANSI code page, corrupting CJK text.
+    $parsedSteps = Get-Content -Raw -Encoding UTF8 -Path $Steps | ConvertFrom-Json
     $stepsData = @($parsedSteps)
 }
 catch {
@@ -562,7 +588,6 @@ foreach ($step in $stepsData) {
             Invoke-ExpectDialog $step $index $label $process.Id
         }
         "dismiss_dialog" {
-            if (-not $step.button) { $step.button = "Confirm" }
             Invoke-ExpectDialog $step $index $label $process.Id
         }
         "toggle" {
@@ -593,6 +618,13 @@ foreach ($step in $stepsData) {
                 else {
                     $pattern.Toggle()
                 }
+                if ($step.state) {
+                    $actual = $pattern.Current.ToggleState
+                    if ($actual -ne $wanted) {
+                        Fail ("step $index ($label): toggle state " + $actual +
+                            ", expected " + $wanted)
+                    }
+                }
                 $state = [string]$pattern.Current.ToggleState
                 Add-Result $index $label "toggle" "OK" $state
                 Write-Output ("step $index ($label): toggle " + $state)
@@ -607,6 +639,14 @@ foreach ($step in $stepsData) {
                     }
                     elseif (-not $step.state) {
                         $selection.Select()
+                    }
+                    if ($step.state) {
+                        $wantSelected = $step.state.ToLower() -eq "on"
+                        if ($selection.Current.IsSelected -ne $wantSelected) {
+                            Fail ("step $index ($label): selection state is " +
+                                $selection.Current.IsSelected + ", expected " +
+                                $wantSelected)
+                        }
                     }
                     Add-Result $index $label "toggle" "OK" "selection"
                     Write-Output ("step $index ($label): selection")

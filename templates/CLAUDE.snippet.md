@@ -38,7 +38,7 @@ portable part.
 - An unconfigured workspace reports `SKIP` (exit 3), not `PASS`; use `--allow-empty` only for an intentional no-op run.
 - `verify.sh` writes a per-run summary under `.claude/ai/logs/summary-*.md`; quote it as evidence.
 - Run the full build and tests before delivery; add a UI smoke check when the change touches rendering.
-- For behavior, data-migration or permission tests, use `ai-test-flow` and `scripts/e2e_report.py`; a crash is a product failure unless the test is about crash recovery.
+- For behavior, data-migration or permission tests, use `ai-test-flow` and `.claude/ai/e2e_report.py`; a crash is a product failure unless the test is about crash recovery.
 - For native desktop clients, start from `templates/ui-smoke/`; keep any generated smoke script and test cases under `.claude/ai/tests/`.
 - Format changed lines only; no whole-repository reformatting.
 

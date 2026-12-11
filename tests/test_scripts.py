@@ -591,6 +591,19 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("RESULT: FAIL", result.stdout)
 
+    def test_only_optional_checks_skip(self):
+        checks = [
+            {
+                "id": "optional",
+                "type": "file_exists",
+                "path": str(self.root / "nope"),
+                "optional": True,
+            }
+        ]
+        result = self.run_preflight(self.write_config(checks))
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("RESULT: SKIP", result.stdout)
+
     def test_sqlite_writable(self):
         db = self.root / "a.db"
         conn = sqlite3.connect(db)
@@ -715,6 +728,31 @@ class E2EReportTest(unittest.TestCase):
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertIn("RESULT: BLOCKED", result.stdout)
 
+    def test_empty_results_skip(self):
+        results = self.write_results([])
+        out = self.root / "out"
+        result = self.run_report(results, out)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("RESULT: SKIP", result.stdout)
+
+    def test_allow_empty_passes(self):
+        results = self.write_results([])
+        out = self.root / "out"
+        result = run(
+            [
+                PYTHON,
+                str(self.script),
+                "--results",
+                str(results),
+                "--out-dir",
+                str(out),
+                "--allow-empty",
+            ],
+            self.root,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+
     def test_usage_exit_2(self):
         result = run([PYTHON, str(self.script)], self.root)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
@@ -813,6 +851,41 @@ class DbSnapshotTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("extra", result.stdout)
 
+    def test_detects_column_rename(self):
+        before = self.root / "a.json"
+        after = self.root / "b.json"
+        self.assertEqual(self.snapshot(before).returncode, 0)
+        conn = sqlite3.connect(self.db)
+        try:
+            conn.execute("ALTER TABLE items RENAME COLUMN name TO label")
+        except sqlite3.OperationalError as exc:
+            conn.close()
+            self.skipTest("SQLite does not support RENAME COLUMN: %s" % exc)
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.snapshot(after).returncode, 0)
+        result = self.diff(before, after)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("items", result.stdout)
+
+    def test_full_rows_preserve_duplicate_multiplicity(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute("CREATE TABLE dups(x INTEGER)")
+        conn.executemany("INSERT INTO dups(x) VALUES(?)", [(1,), (1,)])
+        conn.commit()
+        conn.close()
+        before = self.root / "a.json"
+        after = self.root / "b.json"
+        self.assertEqual(self.snapshot(before, "--full").returncode, 0)
+        conn = sqlite3.connect(self.db)
+        conn.execute("INSERT INTO dups(x) VALUES(1)")
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.snapshot(after, "--full").returncode, 0)
+        result = self.diff(before, after)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("added rows: 1", result.stdout)
+
 
 class PackageVerifyTest(unittest.TestCase):
     def setUp(self):
@@ -907,9 +980,149 @@ class PackageVerifyTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("path escape", result.stdout)
 
+    def test_symlink_escape_is_skipped_by_generate(self):
+        target = self.root.parent / ("outside-target-%d.txt" % os.getpid())
+        target.write_text("outside", encoding="utf-8")
+        self.addCleanup(lambda: target.unlink(missing_ok=True))
+        link = self.root / "link.txt"
+        try:
+            os.symlink(target, link)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest("symlink not permitted: %s" % exc)
+        result = self.generate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("skipped (escapes root): link.txt", result.stdout)
+        data = json.loads(self.manifest.read_text(encoding="utf-8"))
+        paths = {item["path"] for item in data["files"]}
+        self.assertNotIn("link.txt", paths)
+        self.assertEqual(self.verify().returncode, 0)
+
+    def test_exclude_applies_to_strict_extra(self):
+        (self.root / "debug.log").write_text("log", encoding="utf-8")
+        self.assertEqual(
+            self.generate_with("--exclude", "*.log").returncode, 0
+        )
+        result = self.verify("--strict-extra", "--exclude", "*.log")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("debug.log", result.stdout)
+
+    def generate_with(self, *args):
+        return run(
+            [
+                PYTHON,
+                str(self.script),
+                "--generate",
+                "--root",
+                str(self.root),
+                "--manifest",
+                str(self.manifest),
+                *args,
+            ],
+            self.root,
+        )
+
     def test_usage_exit_2(self):
         result = run([PYTHON, str(self.script)], self.root)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+
+class PersonalTestRunnerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.runner_dir = self.root / "personal"
+        self.runner_dir.mkdir()
+        shutil.copy(
+            ROOT / "templates" / "personal-test" / "run.example.sh",
+            self.runner_dir / "run.sh",
+        )
+        self.env = self.runner_dir / "personal-test.env"
+
+    def write_env(self, text):
+        self.env.write_text(text, encoding="utf-8")
+
+    def run_mode(self, mode):
+        return run(["bash", str(self.runner_dir / "run.sh"), mode], self.root)
+
+    def test_modes_run_from_work_root(self):
+        work = self.root / "work"
+        work.mkdir()
+        self.write_env(
+            'WORK_ROOT="%s"\n'
+            'PREFLIGHT_CMD="true"\n'
+            'QUICK_CMD="pwd > quick-cwd.txt"\n'
+            'PERSONAL_CMD="echo personal-ok"\n'
+            'CLEANUP_CMD="pwd > cleanup-cwd.txt"\n' % work.as_posix()
+        )
+        for mode in ("quick", "personal", "preflight", "cleanup"):
+            result = self.run_mode(mode)
+            self.assertEqual(
+                result.returncode, 0, mode + result.stdout + result.stderr
+            )
+            self.assertIn("RESULT: PASS", result.stdout)
+        self.assertTrue((work / "quick-cwd.txt").is_file())
+        self.assertTrue((work / "cleanup-cwd.txt").is_file())
+        self.assertFalse((self.root / "cleanup-cwd.txt").exists())
+
+    def test_unconfigured_skips(self):
+        work = self.root / "work"
+        work.mkdir()
+        self.write_env('WORK_ROOT="%s"\n' % work.as_posix())
+        result = self.run_mode("quick")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("RESULT: SKIP", result.stdout)
+
+    def test_unknown_mode_exit_2(self):
+        result = self.run_mode("bogus")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_regression_compares_baseline(self):
+        work = self.root / "work"
+        work.mkdir()
+        baseline = self.runner_dir / "baseline"
+        reports = self.runner_dir / "reports"
+        baseline.mkdir()
+        reports.mkdir()
+        (baseline / "a.junit.xml").write_text("<ok/>\n", encoding="utf-8")
+        (reports / "a.junit.xml").write_text("<ok/>\n", encoding="utf-8")
+        self.write_env('WORK_ROOT="%s"\n' % work.as_posix())
+        result = self.run_mode("regression")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+        (reports / "a.junit.xml").write_text("<fail/>\n", encoding="utf-8")
+        result = self.run_mode("regression")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("regression: a.junit.xml changed", result.stdout)
+
+
+class UiSmokeParseTest(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows PowerShell only")
+    def test_parses_with_powershell(self):
+        script = ROOT / "templates" / "ui-smoke" / "uia_smoke.ps1"
+        command = (
+            "$errors=$null; "
+            "[System.Management.Automation.Language.Parser]::ParseFile("
+            "'" + str(script) + "',[ref]$null,[ref]$errors) | Out-Null; "
+            "if ($errors.Count -gt 0) { "
+            "$errors | ForEach-Object { $_.Message }; exit 1 }"
+        )
+        result = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                command,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

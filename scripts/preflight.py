@@ -338,6 +338,7 @@ def run_checks(checks: list, base: Path) -> list[dict]:
             status = "SKIP" if spec.get("optional") else "FAIL"
         except (
             KeyError,
+            TypeError,
             ValueError,
             OSError,
             re.error,
@@ -397,7 +398,14 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     failed = any(item["status"] == "FAIL" for item in results)
-    status = "FAIL" if failed else ("PASS" if results else "SKIP")
+    blocking = [item for item in results if not item["optional"]]
+    if failed:
+        status = "FAIL"
+    elif not blocking:
+        # Only optional checks ran; there is no blocking evidence to pass.
+        status = "SKIP"
+    else:
+        status = "PASS"
     payload = {
         "status": status,
         "checks": results,
@@ -419,6 +427,8 @@ def main(argv: list[str] | None = None) -> int:
         print("RESULT: SKIP (no checks configured)")
         return EXIT_SKIP
     print("RESULT: %s" % status)
+    if status == "SKIP":
+        return EXIT_SKIP
     return EXIT_FAIL if failed else EXIT_PASS
 
 

@@ -14,6 +14,7 @@ import hashlib
 import json
 import sqlite3
 import sys
+from collections import Counter
 from pathlib import Path
 from urllib.parse import quote
 
@@ -139,15 +140,20 @@ def _compare_tables(before: dict, after: dict) -> tuple[list[str], list[str], li
         if (
             left.get("rows") != right.get("rows")
             or left.get("digest") != right.get("digest")
+            or left.get("columns") != right.get("columns")
         ):
             changed.append(name)
     return added, removed, changed
 
 
 def _row_diff(name: str, before: dict, after: dict) -> tuple[list[str], list[str]]:
-    left = set(before.get("rows_data", []))
-    right = set(after.get("rows_data", []))
-    return sorted(right - left), sorted(left - right)
+    # Counter preserves duplicate-row multiplicity; a plain set would hide
+    # "the same row was inserted again".
+    left = Counter(before.get("rows_data", []))
+    right = Counter(after.get("rows_data", []))
+    added = sorted((right - left).elements())
+    removed = sorted((left - right).elements())
+    return added, removed
 
 
 def command_diff(args: argparse.Namespace) -> int:

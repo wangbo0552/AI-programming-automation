@@ -60,10 +60,11 @@ Phase 6 报告与回归
 
 ## Phase 1 环境预检
 
-用 `scripts/preflight.py` 配置化检查，示例见 `templates/e2e/preflight.example.json`：
+用 `preflight.py` 配置化检查，示例见 `templates/e2e/preflight.example.json`。
+插件源仓库中的脚本位于 `scripts/`；初始化到项目后位于 `.claude/ai/`，下面按项目工作区书写。
 
 ```bash
-python scripts/preflight.py --config .claude/ai/preflight.json --json-out .claude/ai/test-runs/<run>/preflight.json
+python .claude/ai/preflight.py --config .claude/ai/preflight.json --json-out .claude/ai/test-runs/<run>/preflight.json
 ```
 
 至少覆盖：
@@ -132,13 +133,13 @@ launch/reset → navigate → act → read_state → assert → evidence → cle
 
 ## Phase 6 报告与回归
 
-用 `scripts/e2e_report.py` 合并结果：
+用 `e2e_report.py` 合并结果：
 
 ```bash
-python scripts/e2e_report.py --results cases.json --out-dir .claude/ai/test-runs/<run> --evidence-dir evidence
+python .claude/ai/e2e_report.py --results cases.json --out-dir .claude/ai/test-runs/<run> --evidence-dir evidence
 ```
 
-退出码：`0 PASS`、`1 FAIL`、`2 usage`、`3 BLOCKED(env)`。报告必须区分：
+退出码：`0 PASS`、`1 FAIL`、`2 usage`、`3 BLOCKED(env)`；空用例默认报告 `SKIP`（退出 3），确需空跑时加 `--allow-empty`。报告必须区分：
 
 - `FAIL(product)`：产品缺陷；
 - `BLOCKED(environment)`：环境/权限/模型/算力问题；

@@ -10,7 +10,7 @@ directory) and replace the placeholders.
 |---|---|
 | `test-plan.md` | Phase 0 plan: scope, tier, matrix, expected failures, cleanup |
 | `cases.example.json` | Case result format consumed by `scripts/e2e_report.py` |
-| `preflight.example.json` | Preflight checks consumed by `scripts/preflight.py` |
+| `preflight.example.json` | Preflight checks consumed by `.claude/ai/preflight.py` (source: `scripts/preflight.py`) |
 
 ## Recommended run layout
 
@@ -44,7 +44,8 @@ python .claude/ai/e2e_report.py \
     --evidence-dir .claude/ai/test-runs/<run>/evidence
 ```
 
-Exit codes: `0 PASS`, `1 FAIL`, `2 usage`, `3 BLOCKED(environment)`.
+Exit codes: `0 PASS`, `1 FAIL`, `2 usage`, `3 BLOCKED(environment)`; an
+empty case list is `SKIP` (exit 3) unless `--allow-empty` is passed.
 
 ## Case statuses
 

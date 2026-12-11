@@ -56,7 +56,7 @@ ai-risk-review (终审时检查测试覆盖与执行安全)
 
 ## 4. 环境预检
 
-`scripts/preflight.py` 读取 JSON 配置，支持：
+`preflight.py` 读取 JSON 配置（插件源仓库为 `scripts/`，项目工作区为 `.claude/ai/`），支持：
 
 - `file_exists` / `dir_exists` / `files_exist`
 - `disk_space`
@@ -69,7 +69,7 @@ ai-risk-review (终审时检查测试覆盖与执行安全)
 - `env`
 - `elevation`（管理员/普通用户）
 
-退出码：`0 PASS`、`1 FAIL`、`2 config/usage`、`3 SKIP`。预检结果写 `--json-out`，作为报告证据。
+退出码：`0 PASS`、`1 FAIL`、`2 config/usage`、`3 SKIP`（没有配置检查，或只有 optional 检查）。预检结果写 `--json-out`，作为报告证据。
 
 `command` 类型的字符串通过平台 shell 执行，优先使用 argv 数组；预检配置属于可信输入，不要加载来自不可信来源的配置。
 
@@ -128,13 +128,13 @@ Qt/UIA 注意事项：
 ## 8. 报告与退出码
 
 ```bash
-python scripts/e2e_report.py --results cases.json --out-dir <run> --evidence-dir evidence
+python .claude/ai/e2e_report.py --results cases.json --out-dir <run> --evidence-dir evidence
 ```
 
-- `0 PASS`：没有 fail/blocked
+- `0 PASS`：没有 fail/blocked，且至少有一个用例
 - `1 FAIL`：至少一个 `fail`
 - `2 usage`：参数/格式错误
-- `3 BLOCKED`：没有 fail，但有 `blocked(environment)`
+- `3 BLOCKED`：没有 fail，但有 `blocked(environment)`；空用例也是 `SKIP`（退出 3），确需空跑时加 `--allow-empty`
 
 `report.md` 给人看，`report.json` 给 CI 和度量用。报告必须能追溯到证据路径。
 

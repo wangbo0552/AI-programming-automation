@@ -40,6 +40,21 @@ case "$BASELINE" in
     *) BASELINE="$ROOT/$BASELINE" ;;
 esac
 
+# Commands run from WORK_ROOT (default: the product repository root), not the
+# caller's current directory. This prevents a cleanup command from deleting a
+# same-named subtree in the wrong place.
+if [ -z "${WORK_ROOT:-}" ]; then
+    WORK_ROOT="$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null || true)"
+fi
+if [ -z "${WORK_ROOT:-}" ]; then
+    WORK_ROOT="$ROOT"
+fi
+if [ ! -d "$WORK_ROOT" ]; then
+    printf 'missing WORK_ROOT: %s\n' "$WORK_ROOT" >&2
+    exit 2
+fi
+cd "$WORK_ROOT" || exit 2
+
 mkdir -p "$REPORTS"
 FAIL=0
 RAN=0

@@ -60,9 +60,9 @@ bash .claude/ai/verify.sh gui
 
 改动触及界面渲染（布局、控件、文案）时必须补 UI 冒烟；未跑要写明原因与风险接受人。
 
-行为、数据迁移、分析流水线或权限测试使用 `ai-test-flow`：先预检，再执行，最后用 `scripts/e2e_report.py` 生成报告。
+行为、数据迁移、分析流水线或权限测试使用 `ai-test-flow`：先预检，再执行，最后用 `.claude/ai/e2e_report.py` 生成报告（插件源仓库为 `scripts/e2e_report.py`）。
 
-- 退出码：`0`=PASS，`1`=FAIL，`2`=usage，`3`=BLOCKED（环境阻塞，无产品失败）。
+- 退出码：`0`=PASS，`1`=FAIL，`2`=usage，`3`=BLOCKED（环境阻塞，无产品失败）或空用例 SKIP（`--allow-empty` 显式放行）。
 - 每个用例必须分类：`pass/fail`、`skip(expected)`、`blocked(environment)`。
 - 崩溃按产品失败处理（除非专门测试崩溃恢复），附事件日志与转储。
 - UI 驱动失败时保留失败截图与 `-Report` JSON；预期弹窗用 `expect_dialog`，不要用固定 sleep。

@@ -20,6 +20,7 @@ EXIT_PASS = 0
 EXIT_FAIL = 1
 EXIT_USAGE = 2
 EXIT_BLOCKED = 3
+EXIT_SKIP = 3
 
 STATUSES = {"pass", "fail", "skip", "blocked"}
 
@@ -154,6 +155,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", required=True, help="report output directory")
     parser.add_argument("--evidence-dir", help="index evidence files under this directory")
     parser.add_argument("--title", help="override the report title")
+    parser.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="treat an empty case list as PASS instead of SKIP",
+    )
     args = parser.parse_args(argv)
 
     results_path = Path(args.results)
@@ -175,7 +181,14 @@ def main(argv: list[str] | None = None) -> int:
     for case in cases:
         totals[case["status"]] += 1
 
-    if totals["fail"]:
+    if totals["total"] == 0:
+        if args.allow_empty:
+            status = "PASS"
+            exit_code = EXIT_PASS
+        else:
+            status = "SKIP"
+            exit_code = EXIT_SKIP
+    elif totals["fail"]:
         status = "FAIL"
         exit_code = EXIT_FAIL
     elif totals["blocked"]:

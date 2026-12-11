@@ -42,8 +42,10 @@ def _matches(relative: str, patterns: list[str]) -> bool:
 
 def _collect_files(
     root: Path, manifest: Path, includes: list[str], excludes: list[str]
-) -> list[Path]:
+) -> tuple[list[Path], list[str]]:
     files = []
+    skipped = []
+    root_resolved = root.resolve()
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
@@ -54,8 +56,13 @@ def _collect_files(
             continue
         if excludes and _matches(relative, excludes):
             continue
+        try:
+            path.resolve().relative_to(root_resolved)
+        except ValueError:
+            skipped.append(relative)
+            continue
         files.append(path)
-    return files
+    return files, skipped
 
 
 def command_generate(args: argparse.Namespace) -> int:
@@ -64,7 +71,9 @@ def command_generate(args: argparse.Namespace) -> int:
     if not root.is_dir():
         print("missing root: %s" % root, file=sys.stderr)
         return EXIT_USAGE
-    files = _collect_files(root, manifest, args.include, args.exclude)
+    files, skipped = _collect_files(root, manifest, args.include, args.exclude)
+    for relative in skipped:
+        print("skipped (escapes root): %s" % relative)
     entries = []
     for path in files:
         entries.append(
@@ -152,6 +161,12 @@ def command_verify(args: argparse.Namespace) -> int:
             if not path.is_file() or path.resolve() == manifest.resolve():
                 continue
             relative = path.relative_to(root).as_posix()
+            if args.exclude and _matches(relative, args.exclude):
+                continue
+            try:
+                path.resolve().relative_to(root_resolved)
+            except ValueError:
+                continue
             if relative not in expected_paths:
                 extra.append("extra: %s" % relative)
 
@@ -207,10 +222,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--manifest", required=True, help="manifest JSON file")
     parser.add_argument("--generate", action="store_true", help="write a manifest")
     parser.add_argument(
-        "--include", action="append", default=[], help="glob to include (repeatable)"
+        "--include",
+        action="append",
+        default=[],
+        help="glob to include for --generate (repeatable)",
     )
     parser.add_argument(
-        "--exclude", action="append", default=[], help="glob to exclude (repeatable)"
+        "--exclude",
+        action="append",
+        default=[],
+        help="glob to exclude for --generate and --strict-extra (repeatable)",
     )
     parser.add_argument(
         "--strict-extra", action="store_true", help="fail on files not in the manifest"
