@@ -19,6 +19,7 @@ Ask the session to list the available skills, or use the skills UI where
 available. Expect:
 
 - `ai-feature-flow`
+- `ai-test-flow`
 - `ai-verify`
 - `ai-risk-review`
 
@@ -36,9 +37,23 @@ Expected: `RESULT: PASS` once commands are configured, or `RESULT: SKIP`
 (exit 3) while the workspace is still empty. It must not report
 `missing config`. The run also writes a summary under `.claude/ai/logs/`.
 
+Smoke-test the new test helpers (copy `templates/e2e/preflight.example.json`
+into `.claude/ai/preflight.json` and edit its paths first):
+
+```bash
+python .claude/ai/preflight.py --config .claude/ai/preflight.json
+python .claude/ai/e2e_report.py --help
+python .claude/ai/db_snapshot.py --help
+python .claude/ai/package_verify.py --help
+```
+
+`preflight.py` may report `FAIL` for placeholder paths; that is expected. It
+must not crash or report `missing config` when pointed at a real file.
+
 ## 4. Trigger each skill
 
 - `用 ai-feature-flow 规划这个跨模块改动`
+- `用 ai-test-flow 测一下这个导入导出功能`
 - `按 ai-verify 验证一下`
 - `用 ai-risk-review 终审这个分支`
 
@@ -49,8 +64,10 @@ Confirm each skill loads and follows its checklist.
 | Check | Date | Result | Notes |
 |---|---|---|---|
 | Marketplace install | | | |
-| Three skills listed | | | |
+| Four skills listed | | | |
 | `verify.sh` smoke | | | |
+| `preflight.py` / `e2e_report.py` / `db_snapshot.py` / `package_verify.py` help | | | |
 | `ai-feature-flow` trigger | | | |
+| `ai-test-flow` trigger | | | |
 | `ai-verify` trigger | | | |
 | `ai-risk-review` trigger | | | |

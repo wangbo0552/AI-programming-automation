@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here.
 
+## 0.2.0 - 2026-12-11
+
+### Added
+
+- `skills/ai-test-flow`: a standalone testing workflow for existing features, migrations, desktop GUI and data pipelines (T0/T1/T2 tiering; plan → preflight → sandbox → execute → evidence → cleanup → report gates).
+- `scripts/preflight.py`: config-driven environment checks (files, disk, writability, SQLite write probe, build freshness, processes, ports, commands, env, elevation) with JSON evidence and `0/1/2/3` exit codes.
+- `scripts/e2e_report.py`: merge case results and evidence into `report.md`/`report.json`; separates product failures, expected skips and environment blocks.
+- `scripts/db_snapshot.py`: SQLite snapshot/diff with row digests and optional full-row added/removed detection.
+- `scripts/package_verify.py`: SHA-256 manifest generation/verification for file bundles.
+- `templates/e2e/`: test plan, case schema, preflight example and run layout.
+- `templates/data-migration/`: migration test playbook, plan and case examples (import/export, duplicate, reference conflict, round-trip, post-import analysis).
+- `docs/TESTING.md`: evidence pyramid, preflight checklist, sandbox contract, failure taxonomy, desktop GUI/UIPI notes and anti-patterns.
+- `templates/ui-smoke/uia_smoke.ps1`: `wait_for`, `assert_text`, `expect_dialog`, `dismiss_dialog`, `toggle`, `get_state`, `process_alive`, `crash_check`, `keys`, optional failure screenshot and per-step JSON report.
+- `templates/personal-test/personal-test.env.example` and a runnable `run.example.sh` with preflight/cleanup/regression modes.
+
+### Changed
+
+- `ai-verify` documents E2E evidence and the `fail(product)` / `blocked(environment)` / `skip(expected)` classification.
+- `ai-feature-flow` Phase 0 adds environment preflight and artifact invariants; Phase 5 routes behavior/data/UI tests through `ai-test-flow`.
+- `ai-risk-review` adds a test-execution safety checklist.
+- `templates/CLAUDE.snippet.md` documents the test-flow trigger and E2E evidence rule.
+- `init_workspace.sh` copies the four new helper scripts.
+- README, METHODOLOGY, INSTALL_TEST and the marketplace manifest describe the four skills and the new test flow.
+
 ## 0.1.2 - 2026-12-11
 
 ### Added

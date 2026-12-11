@@ -99,7 +99,8 @@ copy_file()
 }
 
 STATUS=0
-for name in verify.sh behavior_diff.py format_changed.py session_metrics.py; do
+for name in verify.sh behavior_diff.py format_changed.py session_metrics.py \
+    preflight.py e2e_report.py db_snapshot.py package_verify.py; do
     copy_file "$SCRIPT_DIR/$name" "$WORK_DIR/$name" "$FORCE" || STATUS=1
 done
 copy_file \
@@ -112,9 +113,11 @@ if [ "$WITH_SKELETONS" -eq 1 ]; then
     done
 fi
 
-if [ -f "$WORK_DIR/verify.sh" ]; then
-    chmod +x "$WORK_DIR/verify.sh" 2>/dev/null || true
-fi
+for name in verify.sh preflight.py e2e_report.py db_snapshot.py package_verify.py; do
+    if [ -f "$WORK_DIR/$name" ]; then
+        chmod +x "$WORK_DIR/$name" 2>/dev/null || true
+    fi
+done
 
 if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
     exclude="$(git -C "$TARGET" rev-parse --git-path info/exclude)"

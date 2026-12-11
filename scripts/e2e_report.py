@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Merge E2E case results and evidence into a Markdown/JSON report.
+
+Results format (JSON): either a list of cases or {"title": ..., "cases": [...]}.
+Each case: id, status (pass|fail|skip|blocked), optional layer, expected,
+actual, classification (product|environment|expected), evidence, notes.
+
+Exit codes: 0 PASS, 1 FAIL, 2 usage, 3 BLOCKED (no failures, but blocked cases).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+EXIT_PASS = 0
+EXIT_FAIL = 1
+EXIT_USAGE = 2
+EXIT_BLOCKED = 3
+EXIT_SKIP = 3
+
+STATUSES = {"pass", "fail", "skip", "blocked"}
+
+
+def _normalize(results: dict | list) -> tuple[str, list[dict]]:
+    if isinstance(results, list):
+        return "e2e", results
+    if not isinstance(results, dict):
+        raise ValueError("results must be a list or an object")
+    cases = results.get("cases", [])
+    if not isinstance(cases, list):
+        raise ValueError("'cases' must be a list")
+    return str(results.get("title", "e2e")), cases
+
+
+def _normalize_case(case: dict, index: int) -> dict:
+    if not isinstance(case, dict):
+        raise ValueError("case %d must be an object" % index)
+    case_id = str(case.get("id") or "case-%d" % (index + 1))
+    status = str(case.get("status", "")).lower()
+    if status not in STATUSES:
+        raise ValueError("case %s has invalid status %r" % (case_id, status))
+    evidence = case.get("evidence", []) or []
+    if isinstance(evidence, str):
+        evidence = [evidence]
+    return {
+        "id": case_id,
+        "title": str(case.get("title", "")),
+        "layer": str(case.get("layer", "")),
+        "status": status,
+        "classification": str(case.get("classification", "product")),
+        "expected": str(case.get("expected", "")),
+        "actual": str(case.get("actual", "")),
+        "evidence": [str(item) for item in evidence],
+        "notes": str(case.get("notes", "")),
+        "duration_ms": int(case.get("duration_ms", 0) or 0),
+    }
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|").replace("\n", " ")
+
+
+def _evidence_index(directory: Path) -> list[dict]:
+    if not directory.is_dir():
+        return []
+    items = []
+    for path in sorted(directory.rglob("*")):
+        if path.is_file():
+            items.append(
+                {
+                    "path": path.relative_to(directory).as_posix(),
+                    "size": path.stat().st_size,
+                }
+            )
+    return items
+
+
+def _write_markdown(
+    out: Path,
+    title: str,
+    source: str,
+    cases: list[dict],
+    totals: dict,
+    evidence: list[dict],
+) -> None:
+    lines = [
+        "# Test report - %s" % title,
+        "",
+        "- generated: %s" % time.strftime("%Y-%m-%d %H:%M:%S"),
+        "- source: `%s`" % source,
+        "- totals: %(total)d total, %(pass)d pass, %(fail)d fail, "
+        "%(skip)d skip, %(blocked)d blocked" % totals,
+        "",
+        "## Cases",
+        "",
+        "| id | layer | status | classification | expected | actual | evidence |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for case in cases:
+        evidence_text = ", ".join("`%s`" % item for item in case["evidence"])
+        lines.append(
+            "| %s | %s | %s | %s | %s | %s | %s |"
+            % (
+                _cell(case["id"]),
+                _cell(case["layer"]),
+                case["status"].upper(),
+                _cell(case["classification"]),
+                _cell(case["expected"]),
+                _cell(case["actual"]),
+                _cell(evidence_text),
+            )
+        )
+
+    failures = [case for case in cases if case["status"] == "fail"]
+    if failures:
+        lines.extend(["", "## Failures", ""])
+        for case in failures:
+            lines.append(
+                "- **%s** (%s): expected `%s`, actual `%s`. %s"
+                % (
+                    case["id"],
+                    case["classification"],
+                    case["expected"],
+                    case["actual"],
+                    case["notes"],
+                )
+            )
+
+    blocked = [case for case in cases if case["status"] == "blocked"]
+    if blocked:
+        lines.extend(["", "## Blocked", ""])
+        for case in blocked:
+            lines.append(
+                "- **%s** (%s): %s %s"
+                % (case["id"], case["classification"], case["actual"], case["notes"])
+            )
+
+    if evidence:
+        lines.extend(["", "## Evidence", ""])
+        for item in evidence:
+            lines.append("- `%s` (%d bytes)" % (item["path"], item["size"]))
+
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Build a Markdown/JSON report from E2E case results."
+    )
+    parser.add_argument("--results", required=True, help="results JSON file")
+    parser.add_argument("--out-dir", required=True, help="report output directory")
+    parser.add_argument("--evidence-dir", help="index evidence files under this directory")
+    parser.add_argument("--title", help="override the report title")
+    parser.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="treat an empty case list as PASS instead of SKIP",
+    )
+    args = parser.parse_args(argv)
+
+    results_path = Path(args.results)
+    if not results_path.is_file():
+        print("missing results: %s" % results_path, file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        raw = json.loads(results_path.read_text(encoding="utf-8"))
+        inferred_title, raw_cases = _normalize(raw)
+        cases = [
+            _normalize_case(case, index) for index, case in enumerate(raw_cases)
+        ]
+    except (OSError, ValueError) as exc:
+        print("invalid results: %s" % exc, file=sys.stderr)
+        return EXIT_USAGE
+
+    title = args.title or inferred_title
+    totals = {"total": len(cases), "pass": 0, "fail": 0, "skip": 0, "blocked": 0}
+    for case in cases:
+        totals[case["status"]] += 1
+
+    if totals["total"] == 0:
+        if args.allow_empty:
+            status = "PASS"
+            exit_code = EXIT_PASS
+        else:
+            status = "SKIP"
+            exit_code = EXIT_SKIP
+    elif totals["fail"]:
+        status = "FAIL"
+        exit_code = EXIT_FAIL
+    elif totals["blocked"]:
+        status = "BLOCKED"
+        exit_code = EXIT_BLOCKED
+    else:
+        status = "PASS"
+        exit_code = EXIT_PASS
+
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    evidence = _evidence_index(Path(args.evidence_dir)) if args.evidence_dir else []
+    _write_markdown(
+        out_dir / "report.md",
+        title,
+        str(results_path),
+        cases,
+        totals,
+        evidence,
+    )
+    payload = {
+        "title": title,
+        "status": status,
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "source": str(results_path),
+        "totals": totals,
+        "cases": cases,
+        "evidence": evidence,
+    }
+    (out_dir / "report.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    print(
+        "cases: %(total)d | pass: %(pass)d | fail: %(fail)d | "
+        "skip: %(skip)d | blocked: %(blocked)d" % totals
+    )
+    print("report: %s" % (out_dir / "report.md"))
+    print("RESULT: %s" % status)
+    return exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -44,6 +44,8 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；新�
 - 写出“本次不能改变”的行为契约：公共 API、目录布局、错误码、删除语义、消息语言。
 - 写出模块边界白名单：允许修改的既有模块 + 新增文件清单。白名单外改动必须登记理由。
 - 用真实数据或真实配置跑只读探针：命名、元数据、权限、长路径、空目录、共享目录。
+- 建立测试环境预检：构建新鲜度、运行时/模型/算力、数据目录写权限、残留进程/端口、桌面会话与提权级别；项目工作区用 `.claude/ai/preflight.py`（插件源仓库为 `scripts/preflight.py`）。
+- 为数据/迁移类改动登记工件不变量（清单、哈希、DB 快照、导出包结构），作为后续 E2E 断言。
 - 同一配置存在多份时，先确认权威来源（哪个文件被运行时代码实际读取），不要按文件名猜。
 - 若项目声明了代码智能工具但索引不存在，先提示初始化或改用子代理宽读，不要假装索引可用。
 - 产出 `baseline.md`。
@@ -55,6 +57,7 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；新�
 - 只在产品决策不明确时 brainstorm；能用代码或文档回答的不要开会。
 - 需要用户拍板的决策一次问清。
 - 计划必须包含：目标、范围/非目标、基线契约、模块边界、任务清单（每任务含测试与验证命令）、风险登记、手工验收清单。
+- 涉及行为、数据或 UI 的改动，计划必须带测试矩阵与预期失败路径（可引用 `templates/e2e/test-plan.md`）。
 - 冻结公共接口、错误码、状态机；冻结后改动登记偏差。
 - 主计划只写约束与接口；逐行代码放任务 brief，避免执行者读长计划。
 - 移植/克隆类任务使用 `templates/port-task-brief.md`：参考文件清单 → 复制 → 逐文件 diff → 适配点 → 编译。
@@ -91,7 +94,8 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；新�
 ### Phase 5 验证与交付
 
 - 跑全量验证并保留输出：构建、测试、相关回归。
-- 改动触及界面渲染时补 UI 冒烟；Windows 原生客户端可用 `templates/ui-smoke/` 的 UIA 驱动模板。没有现成工具时，生成一次性脚本并保存到 `.claude/ai/`，不要只在会话里跑一次。
+- 改动触及界面渲染时补 UI 冒烟；行为、数据迁移、分析流水线或权限测试走 `ai-test-flow`（预检 → 沙箱 → 矩阵 → 执行 → 证据 → 清理 → 报告）。Windows 原生客户端从 `templates/ui-smoke/` 起步；测试脚本保存到 `.claude/ai/tests/`，不要只在会话里跑一次。
+- E2E 证据用 `scripts/e2e_report.py` 汇总；`fail(product)` 阻断交付，`blocked(environment)` 需指定负责人和下一步。
 - 只格式化改动行，确认没有范围外文件被修改。
 - 回填手工验收清单；未执行项写明原因与风险接受人。
 - 提交建议按模块分组，提交前给用户预审。
@@ -119,12 +123,20 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；新�
 ## 参考
 
 - `scripts/init_workspace.sh`
+- `skills/ai-test-flow/SKILL.md`
 - `skills/ai-verify/SKILL.md`
 - `skills/ai-risk-review/SKILL.md`
+- `scripts/preflight.py`
+- `scripts/e2e_report.py`
+- `scripts/db_snapshot.py`
+- `scripts/package_verify.py`
 - `templates/workflow.env.example`
 - `templates/CLAUDE.snippet.md`
 - `templates/review-brief.md`
 - `templates/port-task-brief.md`
 - `templates/ledger.md`
 - `templates/ui-smoke/`
+- `templates/e2e/`
+- `templates/data-migration/`
+- `docs/TESTING.md`
 - `docs/METHODOLOGY.md`

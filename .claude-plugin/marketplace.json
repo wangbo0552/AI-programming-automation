@@ -7,8 +7,8 @@
   "plugins": [
     {
       "name": "ai-workflow",
-      "description": "A disciplined AI programming workflow: task tiering, baseline contracts, verification gates, risk review and session budgets.",
-      "version": "0.1.2",
+      "description": "A disciplined AI programming workflow: task tiering, baseline contracts, verification gates, E2E test flow, risk review and session budgets.",
+      "version": "0.2.0",
       "source": "./",
       "author": {
         "name": "bo.wang"

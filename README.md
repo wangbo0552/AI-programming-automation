@@ -12,10 +12,10 @@
 
 | 类型 | 内容 |
 |---|---|
-| Skills | `ai-feature-flow`、`ai-verify`、`ai-risk-review` |
-| Scripts | `verify.sh`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py` |
-| Templates | `workflow.env.example`、`CLAUDE.snippet.md`、个人测试骨架 |
-| Docs | `docs/METHODOLOGY.md`，含 Mermaid 图解 |
+| Skills | `ai-feature-flow`、`ai-test-flow`、`ai-verify`、`ai-risk-review` |
+| Scripts | `verify.sh`、`preflight.py`、`e2e_report.py`、`db_snapshot.py`、`package_verify.py`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py` |
+| Templates | `workflow.env.example`、`CLAUDE.snippet.md`、`ui-smoke/`、`e2e/`、`data-migration/`、个人测试体系 |
+| Docs | `docs/METHODOLOGY.md`、`docs/TESTING.md`，含 Mermaid 图解 |
 | Marketplace | 仓库根目录同时是 marketplace，可直接安装 |
 
 设计目标只有一个：**让“完成”有证据，让“评审”有独立性，让长任务不再靠一个会话硬撑。**
@@ -34,7 +34,7 @@
 claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automation
 ```
 
-安装后，三个技能按描述按需加载；不会常驻上下文。
+安装后，四个技能按描述按需加载；不会常驻上下文。
 
 ## 快速开始
 
@@ -77,6 +77,19 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 触发示例：`用 ai-feature-flow 做这个跨模块功能`、`把参考项目的这个功能移植过来`、`实现这个新功能`。
 
+### `ai-test-flow`
+
+对已有功能、数据迁移、桌面 GUI、分析流水线或权限行为做系统化测试。
+
+- T0/T1/T2 分级：冒烟、定向、完整 E2E；
+- 阶段门禁：计划 → 环境预检 → 沙箱 → 执行 → 断言/证据 → 清理 → 报告；
+- 默认沙箱：复制数据库/存储，不直接操作生产数据；
+- 区分 `fail(product)`、`blocked(environment)`、`skip(expected)`；崩溃按产品失败处理；
+- 证据金字塔：清单/哈希 → DB → UI → 事件日志；
+- 桌面 GUI 从 `templates/ui-smoke/` 起步，支持等待、文本断言、预期弹窗、崩溃检测。
+
+触发示例：`用 ai-test-flow 测一下导入导出`、`验收这个迁移功能`、`回归一下桌面客户端`。
+
 ### `ai-verify`
 
 在声称完成、修复或全绿之前，运行构建与测试并给出证据。
@@ -106,6 +119,10 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 |---|---|
 | `scripts/init_workspace.sh` | 一次性初始化项目工作台：复制脚本、生成 `workflow.env`、写入本地 git 排除；`--with-skeletons` 同时生成 `baseline.md`/`plan.md`/`ledger.md` |
 | `scripts/verify.sh` | 配置驱动的构建/测试运行器，从仓库根执行并输出统一证据与退出码（0 PASS / 1 FAIL / 2 配置错误 / 3 SKIP） |
+| `scripts/preflight.py` | 测试环境预检：文件/磁盘/写权限/SQLite 写探针/构建新鲜度/进程/端口/命令/环境变量/提权级别 |
+| `scripts/e2e_report.py` | 合并用例结果与证据为 `report.md`/`report.json`，区分产品失败、预期跳过与环境阻塞 |
+| `scripts/db_snapshot.py` | SQLite 快照与 diff（行数、摘要、可选全行增删） |
+| `scripts/package_verify.py` | 文件包的 SHA-256 清单生成与校验 |
 | `scripts/check.sh` | 本地与 CI 共用的单一检查入口 |
 | `scripts/behavior_diff.py` | 与主分支的差异审计：公共 API、测试、文档、大改动、共享文件 |
 | `scripts/format_changed.py` | 只格式化 git 改动行（含暂存区与 `--base` 分支差异），避免全仓重排 |
@@ -138,10 +155,12 @@ GUI_SMOKE_CMD=""
 | `templates/review-brief.md` | 独立评审 brief：输入裁剪、两阶段评审、预算与严重度门禁 |
 | `templates/port-task-brief.md` | 移植/克隆任务 brief：参考清单、复制 + 定向 diff、保真检查表 |
 | `templates/ledger.md` | 账本骨架：任务、偏差、评审来源与发现、Phase 6 四项指标 |
-| `templates/ui-smoke/` | Windows UI Automation 冒烟驱动（JSON 步骤、控件发现、截图） |
-| `templates/personal-test/` | 个人测试体系骨架：运行器、覆盖地图、测试计划模板 |
+| `templates/ui-smoke/` | Windows UIA 冒烟/行为驱动（等待、文本断言、预期弹窗、崩溃检测、失败截图、JSON 报告） |
+| `templates/e2e/` | E2E 测试计划、用例结果格式、预检配置与 run 目录约定 |
+| `templates/data-migration/` | 迁移测试 playbook：包清单/哈希、DB 快照、重复/引用冲突/往返/分析阻塞 |
+| `templates/personal-test/` | 个人测试体系：可运行 `run.sh`、preflight/cleanup/regression、覆盖地图与测试计划 |
 
-个人测试体系的思路：测试工程放在不进主仓库的独立目录，提供 quick/full/report/regression/sync-check 五种模式，并用已知红与 flaky 清单区分别人的失败和自己的回归。
+测试流程的完整说明见 [`docs/TESTING.md`](docs/TESTING.md)：证据金字塔、预检清单、沙箱契约、失败分类、桌面 GUI/UIPI 注意事项与反模式。
 
 ## 示例
 
@@ -183,12 +202,17 @@ GUI_SMOKE_CMD=""
 ├── .github/workflows/validate.yml
 ├── skills/
 │   ├── ai-feature-flow/SKILL.md
+│   ├── ai-test-flow/SKILL.md
 │   ├── ai-verify/SKILL.md
 │   └── ai-risk-review/SKILL.md
 ├── scripts/
 │   ├── init_workspace.sh
 │   ├── verify.sh
 │   ├── check.sh
+│   ├── preflight.py
+│   ├── e2e_report.py
+│   ├── db_snapshot.py
+│   ├── package_verify.py
 │   ├── behavior_diff.py
 │   ├── format_changed.py
 │   └── session_metrics.py
@@ -201,12 +225,15 @@ GUI_SMOKE_CMD=""
 │   ├── port-task-brief.md
 │   ├── ledger.md
 │   ├── ui-smoke/
+│   ├── e2e/
+│   ├── data-migration/
 │   └── personal-test/
 ├── examples/minimal/
 ├── tests/
 │   └── test_scripts.py
 ├── docs/
-│   └── METHODOLOGY.md
+│   ├── METHODOLOGY.md
+│   └── TESTING.md
 ├── CHANGELOG.md
 └── LICENSE
 ```
@@ -232,8 +259,8 @@ CI 在 push 与 PR 时运行同一入口（Ubuntu Python 3.10/3.12 矩阵 + Wind
 发布版本：
 
 ```bash
-git tag v0.1.2
-git push origin v0.1.2
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 ## 安全与脱敏

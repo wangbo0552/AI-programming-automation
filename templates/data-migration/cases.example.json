@@ -1,0 +1,65 @@
+{
+  "title": "Migration import/export",
+  "cases": [
+    {
+      "id": "manifest-precheck",
+      "title": "Every source package matches its manifest",
+      "layer": "artifact",
+      "status": "pass",
+      "classification": "product",
+      "expected": "0 missing, 0 size mismatch, 0 hash mismatch",
+      "actual": "184 files verified",
+      "evidence": ["evidence/package-precheck.json"]
+    },
+    {
+      "id": "import-new",
+      "title": "Import a new record",
+      "layer": "e2e",
+      "status": "pass",
+      "classification": "product",
+      "expected": "1 record, 4 pictures, storage files present",
+      "actual": "1 record, 4 pictures, 101 files copied",
+      "evidence": ["evidence/import-result.png", "evidence/db-after.json"]
+    },
+    {
+      "id": "import-duplicate",
+      "title": "Import the same record again",
+      "layer": "e2e",
+      "status": "skip",
+      "classification": "expected",
+      "expected": "skipped, no new pictures",
+      "actual": "All Pictures already exist locally",
+      "evidence": ["evidence/duplicate.png"]
+    },
+    {
+      "id": "reference-conflict",
+      "title": "Reference record already points to another package",
+      "layer": "e2e",
+      "status": "skip",
+      "classification": "expected",
+      "expected": "conflict message",
+      "actual": "Identity conflict: Record is already referenced from another package",
+      "notes": "Remove the old reference index before re-pointing."
+    },
+    {
+      "id": "export-roundtrip",
+      "title": "Export and verify the new package",
+      "layer": "e2e",
+      "status": "pass",
+      "classification": "product",
+      "expected": "all manifest hashes match; local DB unchanged",
+      "actual": "2 records, 184 files, hash mismatch 0",
+      "evidence": ["evidence/package-verify.json", "evidence/db-unchanged.json"]
+    },
+    {
+      "id": "post-import-analysis",
+      "title": "Analyze imported data",
+      "layer": "environment",
+      "status": "blocked",
+      "classification": "environment",
+      "expected": "analysis completes",
+      "actual": "analysis engine requires a different GPU architecture",
+      "notes": "Re-test on the supported GPU; keep the crash evidence."
+    }
+  ]
+}
