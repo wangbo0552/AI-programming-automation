@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,36 @@ ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
 
 
+def find_bash() -> str:
+    """Return a bash executable that subprocess can actually run.
+
+    On Windows, CreateProcess searches System32 before PATH, so a bare
+    "bash" resolves to the WSL stub on GitHub runners instead of Git Bash.
+    Prefer the Git for Windows install explicitly.
+    """
+    if os.name != "nt":
+        return "bash"
+    candidates = []
+    for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+        base = os.environ.get(variable)
+        if base:
+            candidates.append(Path(base) / "Git" / "bin" / "bash.exe")
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        candidates.append(Path(local_app_data) / "Programs" / "Git" / "bin" / "bash.exe")
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    found = shutil.which("bash")
+    return found or "bash"
+
+
+BASH = find_bash()
+
+
 def run(cmd, cwd, env=None, timeout=90):
+    if isinstance(cmd, (list, tuple)) and cmd and cmd[0] == "bash":
+        cmd = [BASH, *cmd[1:]]
     full_env = os.environ.copy()
     full_env.setdefault("PYTHONIOENCODING", "utf-8")
     if env:
