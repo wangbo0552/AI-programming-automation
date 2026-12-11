@@ -42,10 +42,10 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
    ```bash
    git clone https://github.com/wangbo0552/AI-programming-automation.git
-   bash AI-programming-automation/scripts/init_workspace.sh /path/to/your/repo
+   bash AI-programming-automation/scripts/init_workspace.sh /path/to/your/repo --with-skeletons
    ```
 
-   脚本可重复执行：已有文件默认保留；`--force` 覆盖脚本，`--force-config` 覆盖 `workflow.env`。它只把生成的 `.claude/ai/` 加入仓库本地 git 排除，不会隐藏 `.claude/` 下的其他配置。
+   脚本可重复执行：已有文件默认保留；`--force` 覆盖脚本，`--force-config` 覆盖 `workflow.env`，`--with-skeletons` 额外生成 `baseline.md`、`plan.md` 与 `ledger.md` 骨架。它只把生成的 `.claude/ai/` 加入仓库本地 git 排除，不会隐藏 `.claude/` 下的其他配置。
 
 2. 配置构建与测试命令：
 
@@ -60,6 +60,8 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
    ```bash
    bash .claude/ai/verify.sh full
    ```
+
+   配置好命令后应得到 `RESULT: PASS`；尚未配置任何步骤时会得到 `RESULT: SKIP`（退出码 3），不会被误报为通过。
 
 5. 先拿一个 Tier 1 任务试点，再用一个 Tier 2 任务验证整套门禁。
 
@@ -102,10 +104,11 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 | 脚本 | 用途 |
 |---|---|
-| `scripts/init_workspace.sh` | 一次性初始化项目工作台：复制脚本、生成 `workflow.env`、写入本地 git 排除 |
-| `scripts/verify.sh` | 配置驱动的构建/测试运行器，输出统一证据与退出码 |
+| `scripts/init_workspace.sh` | 一次性初始化项目工作台：复制脚本、生成 `workflow.env`、写入本地 git 排除；`--with-skeletons` 同时生成 `baseline.md`/`plan.md`/`ledger.md` |
+| `scripts/verify.sh` | 配置驱动的构建/测试运行器，从仓库根执行并输出统一证据与退出码（0 PASS / 1 FAIL / 2 配置错误 / 3 SKIP） |
+| `scripts/check.sh` | 本地与 CI 共用的单一检查入口 |
 | `scripts/behavior_diff.py` | 与主分支的差异审计：公共 API、测试、文档、大改动、共享文件 |
-| `scripts/format_changed.py` | 只格式化 git 改动行，避免全仓重排 |
+| `scripts/format_changed.py` | 只格式化 git 改动行（含暂存区与 `--base` 分支差异），避免全仓重排 |
 | `scripts/session_metrics.py` | 从会话转录统计成本、时长、工具调用、构建/测试次数、token 与子代理开销 |
 
 `verify.sh` 通过 `.claude/ai/workflow.env` 配置：
@@ -116,8 +119,13 @@ BUILD_APP_CMD=""
 BUILD_TESTS_CMD=""
 TEST_EXES=()
 TEST_RESULT_REGEX="test cases:|assertions:"
+ERROR_PATTERN="error (C|LNK|MSB)[0-9]+|error:|错误"
 GUI_SMOKE_CMD=""
 ```
+
+没有任何已配置步骤被执行时，`verify.sh` 报告 `RESULT: SKIP` 并以 3 退出；只有实际执行了至少一个步骤才会出现 `RESULT: PASS`。确需空跑时加 `--allow-empty`。每次运行会在 `.claude/ai/logs/summary-*.md` 写入汇总证据。
+
+`behavior_diff.py` 的 `public-api`/`test`/`header` 默认值面向 C/C++ 布局，可用 `--include-dir`、`--test-prefix`、`--large-threshold` 覆盖。
 
 ## 模板
 
@@ -125,9 +133,11 @@ GUI_SMOKE_CMD=""
 |---|---|
 | `templates/workflow.env.example` | `verify.sh` 的配置样例 |
 | `templates/CLAUDE.snippet.md` | 可并入项目 `CLAUDE.md` 的通用规则（含流程优先级） |
+| `templates/baseline.md` | Phase 0 基线骨架：契约、白名单、真实数据探针 |
+| `templates/plan.md` | Phase 1 计划骨架：目标、冻结接口、任务与验收 |
 | `templates/review-brief.md` | 独立评审 brief：输入裁剪、两阶段评审、预算与严重度门禁 |
 | `templates/port-task-brief.md` | 移植/克隆任务 brief：参考清单、复制 + 定向 diff、保真检查表 |
-| `templates/ledger.md` | 账本骨架：任务、偏差、评审发现、Phase 6 四项指标 |
+| `templates/ledger.md` | 账本骨架：任务、偏差、评审来源与发现、Phase 6 四项指标 |
 | `templates/ui-smoke/` | Windows UI Automation 冒烟驱动（JSON 步骤、控件发现、截图） |
 | `templates/personal-test/` | 个人测试体系骨架：运行器、覆盖地图、测试计划模板 |
 
@@ -178,12 +188,15 @@ GUI_SMOKE_CMD=""
 ├── scripts/
 │   ├── init_workspace.sh
 │   ├── verify.sh
+│   ├── check.sh
 │   ├── behavior_diff.py
 │   ├── format_changed.py
 │   └── session_metrics.py
 ├── templates/
 │   ├── workflow.env.example
 │   ├── CLAUDE.snippet.md
+│   ├── baseline.md
+│   ├── plan.md
 │   ├── review-brief.md
 │   ├── port-task-brief.md
 │   ├── ledger.md
@@ -200,27 +213,27 @@ GUI_SMOKE_CMD=""
 
 ## 开发与测试
 
-本地检查：
+本地检查（与 CI 同一入口）：
 
 ```bash
-bash -n scripts/init_workspace.sh
-bash -n scripts/verify.sh
-bash -n templates/personal-test/run.example.sh
-shellcheck -S error scripts/init_workspace.sh scripts/verify.sh templates/personal-test/run.example.sh
-python -m compileall -q scripts tests
-python -m unittest discover -s tests -v
-claude plugin validate .
+bash scripts/check.sh
 ```
 
-CI 在 push 与 PR 时运行同一套检查：`.github/workflows/validate.yml`。
+`check.sh` 依次运行 shell 语法、ShellCheck（未安装则跳过）、Python 语法、全部单测与 `claude plugin validate`（CLI 缺失则跳过）。运行单个测试：
+
+```bash
+python -m unittest discover -s tests -v -k VerifyShTest
+```
+
+CI 在 push 与 PR 时运行同一入口（Ubuntu Python 3.10/3.12 矩阵 + Windows 任务）：`.github/workflows/validate.yml`。
 
 端到端安装验证（推送后执行）见 [`docs/INSTALL_TEST.md`](docs/INSTALL_TEST.md)。
 
 发布版本：
 
 ```bash
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.1.2
+git push origin v0.1.2
 ```
 
 ## 安全与脱敏

@@ -21,6 +21,16 @@ source after a session restart or compaction.
 |---|---|---|---|
 | `<path>` | `<what changed>` | `<why the reference could not be followed>` | `<user/self>` |
 
+## Review provenance
+
+- Implementer model / session: `<model / session id>`
+- Reviewer model / session: `<different model / new session id>`
+- Review date: `<YYYY-MM-DD>`
+- Review input: `<branch diff + new files + baseline.md + plan.md>`
+
+Independent review means a separate context and a different model from the
+implementer. Record both here; same-model self-review does not satisfy the gate.
+
 ## Review findings
 
 | # | Finding | Severity | Verified | Disposition |

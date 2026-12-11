@@ -8,7 +8,7 @@ portable part.
 
 - Non-trivial software changes (new features, ports/clones, data migrations, cross-module refactors, risky fixes) use the `ai-feature-flow` skill as the primary workflow.
 - Brainstorming is only for unresolved product decisions. A brainstorming session hook firing first does not replace the baseline, gates or ledger.
-- On first use in a repository, initialize the workspace: `bash <plugin-root>/scripts/init_workspace.sh .`
+- On first use in a repository, initialize the workspace: `bash <plugin-root>/scripts/init_workspace.sh . --with-skeletons` (the flag is optional; it adds `baseline.md`, `plan.md` and `ledger.md` skeletons).
 - If the project forbids automatic builds, ask once in Phase 0 for build authorization covering both the baseline and delivery.
 
 ## Tiering
@@ -34,13 +34,15 @@ portable part.
 ## Verification
 
 - No command output, no claim of “pass”, “fixed” or “all green”.
+- An unconfigured workspace reports `SKIP` (exit 3), not `PASS`; use `--allow-empty` only for an intentional no-op run.
+- `verify.sh` writes a per-run summary under `.claude/ai/logs/summary-*.md`; quote it as evidence.
 - Run the full build and tests before delivery; add a UI smoke check when the change touches rendering.
 - For native desktop clients, start from `templates/ui-smoke/`; keep any generated smoke script under `.claude/ai/`.
 - Format changed lines only; no whole-repository reformatting.
 
 ## Review
 
-- Final review uses a separate context and a model different from the implementer.
+- Final review uses a separate context and a model different from the implementer. Record both models and sessions in the ledger.
 - Feed the reviewer the branch diff, new-file list, baseline and plan — not the whole repository.
 - Findings need `file:line`, a concrete failure scenario and a fix suggestion.
 - Review budget: cover at most the changed files plus their direct callers (≤20 files) and report at most 15 findings; list what is still uncovered and stop.

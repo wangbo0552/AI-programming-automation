@@ -164,7 +164,7 @@ flowchart LR
    /plugin install ai-workflow --marketplace wangbo0552/AI-programming-automation
    ```
 
-2. 运行 `bash scripts/init_workspace.sh <repo>` 初始化 `.claude/ai/`（脚本、配置与本地 git 排除）。
+2. 运行 `bash scripts/init_workspace.sh <repo> --with-skeletons` 初始化 `.claude/ai/`（脚本、配置、本地 git 排除与 baseline/plan/ledger 骨架）。
 3. 编辑 `.claude/ai/workflow.env`，填写构建与测试命令。
 4. 把 `templates/CLAUDE.snippet.md` 的规则合并进项目 `CLAUDE.md`，保留项目专属部分。
 5. 先用一个 Tier 1 任务试点，再用一个 Tier 2 任务验证门禁。

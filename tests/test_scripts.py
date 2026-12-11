@@ -38,13 +38,56 @@ class VerifyShTest(unittest.TestCase):
         (self.root / ".claude" / "ai").mkdir(parents=True)
         self.config = self.root / ".claude" / "ai" / "workflow.env"
         self.script = ROOT / "scripts" / "verify.sh"
+        init = run(["git", "init", "-q"], self.root)
+        self.assertEqual(init.returncode, 0, init.stderr)
 
     def test_skips_without_commands(self):
         self.config.write_text("TEST_EXES=()\n", encoding="utf-8")
         result = run(["bash", str(self.script), "full"], self.root)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("RESULT: SKIP", result.stdout)
+        self.assertIn("skipped", result.stdout)
+
+    def test_allow_empty_passes(self):
+        self.config.write_text("TEST_EXES=()\n", encoding="utf-8")
+        result = run(["bash", str(self.script), "full", "--allow-empty"], self.root)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("RESULT: PASS", result.stdout)
-        self.assertIn("skipped", result.stdout)
+        self.assertIn("--allow-empty", result.stdout)
+
+    def test_runs_from_repository_root(self):
+        self.config.write_text('BUILD_LIB_CMD="pwd > pwd.txt"\nTEST_EXES=()\n', encoding="utf-8")
+        sub = self.root / "sub"
+        sub.mkdir()
+        result = run(["bash", str(self.script), "lib"], sub)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.root / "pwd.txt").is_file(), result.stdout)
+        self.assertFalse((sub / "pwd.txt").exists(), result.stdout)
+
+    def test_writes_summary_artifact(self):
+        self.config.write_text('BUILD_LIB_CMD="true"\nTEST_EXES=()\n', encoding="utf-8")
+        result = run(["bash", str(self.script), "lib"], self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summaries = sorted(
+            (self.root / ".claude" / "ai" / "logs").glob("summary-*.md")
+        )
+        self.assertEqual(len(summaries), 1, result.stdout)
+        text = summaries[0].read_text(encoding="utf-8")
+        self.assertIn("# Verification summary", text)
+        self.assertIn("- mode: lib", text)
+        self.assertIn("`true`", text)
+        self.assertIn("RESULT: PASS", text)
+
+    def test_error_pattern_is_configurable(self):
+        self.config.write_text(
+            'BUILD_LIB_CMD="echo CUSTOM_ERROR && false"\n'
+            'ERROR_PATTERN="CUSTOM_ERROR"\n'
+            "TEST_EXES=()\n",
+            encoding="utf-8",
+        )
+        result = run(["bash", str(self.script), "lib"], self.root)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("CUSTOM_ERROR", result.stdout)
 
     def test_fails_when_build_fails(self):
         self.config.write_text('BUILD_LIB_CMD="false"\nTEST_EXES=()\n', encoding="utf-8")
@@ -133,6 +176,15 @@ class SessionMetricsTest(unittest.TestCase):
 def load_session_metrics():
     spec = importlib.util.spec_from_file_location(
         "session_metrics", ROOT / "scripts" / "session_metrics.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def load_format_changed():
+    spec = importlib.util.spec_from_file_location(
+        "format_changed", ROOT / "scripts" / "format_changed.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -251,6 +303,7 @@ class FormatChangedTest(unittest.TestCase):
         (self.root / "a.cpp").write_text("int main() {\n  return 0;\n}\n", encoding="utf-8")
         self.git("add", ".")
         self.git("commit", "-q", "-m", "base")
+        self.git("branch", "-M", "main")
         (self.root / "a.cpp").write_text("// changed\nint main() {\n  return 0;\n}\n", encoding="utf-8")
 
     def git(self, *args):
@@ -263,6 +316,18 @@ class FormatChangedTest(unittest.TestCase):
             self.skipTest("clang-format not installed")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_detects_staged_change(self):
+        self.git("add", "a.cpp")
+        ranges = load_format_changed().changed_ranges(str(self.root))
+        self.assertIn("a.cpp", ranges)
+
+    def test_detects_committed_branch_change_against_base(self):
+        self.git("checkout", "-q", "-b", "feature")
+        self.git("add", "a.cpp")
+        self.git("commit", "-q", "-m", "change")
+        ranges = load_format_changed().changed_ranges(str(self.root), base="main")
+        self.assertIn("a.cpp", ranges)
+
 
 class PluginManifestTest(unittest.TestCase):
     def test_manifest(self):
@@ -273,6 +338,11 @@ class PluginManifestTest(unittest.TestCase):
         listed = {item["name"]: item for item in market["plugins"]}
         self.assertIn(plugin["name"], listed)
         self.assertEqual(listed[plugin["name"]]["version"], plugin["version"])
+
+    def test_changelog_has_current_version(self):
+        plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn(f"## {plugin['version']}", changelog)
 
     def test_skills_have_frontmatter(self):
         skills = sorted((ROOT / "skills").glob("*/SKILL.md"))
@@ -371,6 +441,19 @@ class InitWorkspaceTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("not a git repository", result.stdout)
             self.assertTrue((Path(tmp) / ".claude" / "ai" / "verify.sh").is_file())
+
+    def test_with_skeletons_copies_templates_and_keeps_existing(self):
+        result = self.run_init(str(self.root), "--with-skeletons")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        work = self.root / ".claude" / "ai"
+        for name in ("baseline.md", "plan.md", "ledger.md"):
+            self.assertTrue((work / name).is_file(), name)
+
+        ledger = work / "ledger.md"
+        ledger.write_text("# custom ledger\n", encoding="utf-8")
+        result = self.run_init(str(self.root), "--with-skeletons")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(ledger.read_text(encoding="utf-8"), "# custom ledger\n")
 
 
 if __name__ == "__main__":
