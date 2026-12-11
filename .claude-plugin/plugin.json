@@ -1,0 +1,18 @@
+{
+  "name": "ai-workflow",
+  "version": "0.1.0",
+  "description": "A disciplined AI programming workflow: task tiering, baseline contracts, verification gates, risk review and session budgets.",
+  "author": {
+    "name": "bo.wang"
+  },
+  "homepage": "https://github.com/wangbo0552/AI-programming-automation",
+  "repository": "https://github.com/wangbo0552/AI-programming-automation",
+  "license": "MIT",
+  "keywords": [
+    "ai-workflow",
+    "code-review",
+    "verification",
+    "testing",
+    "claude-code"
+  ]
+}

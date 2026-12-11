@@ -1,1 +1,232 @@
-# AI-programming-automation
+# AI Programming Automation
+
+![validate](https://github.com/wangbo0552/AI-programming-automation/actions/workflows/validate.yml/badge.svg)
+
+一个面向 Claude Code 的 AI 编程工作流插件：把“分级、门禁、证据、会话预算”固化成可复用的技能、脚本与模板。
+
+> 本仓库是公开的通用版本，刻意不包含任何具体项目的代码、文档、路径、凭据、内网地址或业务数据。项目专属适配请留在项目自己的仓库里。
+
+## 这是什么
+
+`ai-workflow` 是一个 Claude Code 插件，包含：
+
+| 类型 | 内容 |
+|---|---|
+| Skills | `ai-feature-flow`、`ai-verify`、`ai-risk-review` |
+| Scripts | `verify.sh`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py` |
+| Templates | `workflow.env.example`、`CLAUDE.snippet.md`、个人测试骨架 |
+| Docs | `docs/METHODOLOGY.md`，含 Mermaid 图解 |
+| Marketplace | 仓库根目录同时是 marketplace，可直接安装 |
+
+设计目标只有一个：**让“完成”有证据，让“评审”有独立性，让长任务不再靠一个会话硬撑。**
+
+## 安装
+
+在 Claude Code 终端中：
+
+```text
+/plugin install ai-workflow --marketplace wangbo0552/AI-programming-automation
+```
+
+或从 shell：
+
+```bash
+claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automation
+```
+
+安装后，三个技能按描述按需加载；不会常驻上下文。
+
+## 快速开始
+
+1. 取得脚本：
+
+   ```bash
+   git clone https://github.com/wangbo0552/AI-programming-automation.git
+   mkdir -p .claude/ai
+   cp AI-programming-automation/scripts/* .claude/ai/
+   ```
+
+2. 配置构建与测试命令：
+
+   ```bash
+   cp AI-programming-automation/templates/workflow.env.example .claude/ai/workflow.env
+   ```
+
+   编辑 `workflow.env`，填入项目自己的构建命令和测试可执行文件。
+
+3. 合并规则片段：
+
+   把 `templates/CLAUDE.snippet.md` 的通用规则并入项目 `CLAUDE.md`，保留项目专属的模块名、路径和命令。
+
+4. 跑一次验证：
+
+   ```bash
+   bash .claude/ai/verify.sh full
+   ```
+
+5. 先拿一个 Tier 1 任务试点，再用一个 Tier 2 任务验证整套门禁。
+
+## 技能
+
+### `ai-feature-flow`
+
+按风险分级编排一次非平凡变更：基线契约、计划、批量实现、独立终审、基线审计、验证与复盘。
+
+- Tier 0：问答/查代码/单行修改，直接做；
+- Tier 1：≤4 任务、单模块、无删除/并发/持久化，内联 + 定向验证；
+- Tier 2：跨模块、>4 任务、删除/恢复/锁/事务，走完整流程。
+
+触发示例：`用 ai-feature-flow 做这个跨模块功能`。
+
+### `ai-verify`
+
+在声称完成、修复或全绿之前，运行构建与测试并给出证据。
+
+- 没有运行输出，不得说“通过”；
+- 报告必须含命令、退出码、用例数/断言数；
+- 已知红与新增失败分开处理；
+- 改动触及界面渲染时补 UI 冒烟。
+
+触发示例：`按 ai-verify 验证一下`。
+
+### `ai-risk-review`
+
+整分支或高风险改动终审清单：数据安全、崩溃窗口、并发锁、事务、路径安全、既有行为、侵入性、测试覆盖、线程与 UI。
+
+- 独立上下文 + 与实现不同的模型；
+- 每条发现必须有 `file:line`、失败场景与修复建议；
+- 先验证发现，再修复。
+
+触发示例：`用 ai-risk-review 终审这个分支`。
+
+## 脚本
+
+| 脚本 | 用途 |
+|---|---|
+| `scripts/verify.sh` | 配置驱动的构建/测试运行器，输出统一证据与退出码 |
+| `scripts/behavior_diff.py` | 与主分支的差异审计：公共 API、测试、文档、大改动、共享文件 |
+| `scripts/format_changed.py` | 只格式化 git 改动行，避免全仓重排 |
+| `scripts/session_metrics.py` | 从 Claude Code 会话转录统计成本、时长、工具调用与构建/测试次数 |
+
+`verify.sh` 通过 `.claude/ai/workflow.env` 配置：
+
+```bash
+BUILD_LIB_CMD=""
+BUILD_APP_CMD=""
+BUILD_TESTS_CMD=""
+TEST_EXES=()
+TEST_RESULT_REGEX="test cases:|assertions:"
+GUI_SMOKE_CMD=""
+```
+
+## 模板
+
+| 模板 | 用途 |
+|---|---|
+| `templates/workflow.env.example` | `verify.sh` 的配置样例 |
+| `templates/CLAUDE.snippet.md` | 可并入项目 `CLAUDE.md` 的通用规则 |
+| `templates/personal-test/` | 个人测试体系骨架：运行器、覆盖地图、测试计划模板 |
+
+个人测试体系的思路：测试工程放在不进主仓库的独立目录，提供 quick/full/report/regression/sync-check 五种模式，并用已知红与 flaky 清单区分别人的失败和自己的回归。
+
+## 示例
+
+`examples/minimal/` 是一个假项目的配置示例，展示 `workflow.env` 与 `verify.sh` 的接线方式；不要把里面的命令直接用于真实项目。
+
+## 方法论
+
+完整说明见 [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md)，包含：
+
+- 三层结构：策略 / 方法 / 执行；
+- 分级决策树；
+- 阶段与门禁；
+- 会话预算与切分；
+- 检索纪律；
+- 工件与证据链；
+- 评审独立性；
+- 常见反模式。
+
+一句话总结：**用分级决定仪式轻重，用门禁保证证据，用账本跨会话续命，用会话预算控制成本。**
+
+## 设计原则
+
+- **分级**：小改动不套重流程，高风险改动不省门禁。
+- **门禁**：基线、接口冻结、测试证据、独立终审、交付验证。
+- **证据**：工件走文件；没有落盘的证据等同于没有发生。
+- **账本**：任务、commit、测试证据、裁决、偏差，跨会话可恢复。
+- **会话预算**：单会话超过成本/轮次/上下文阈值就落账本、换会话。
+- **独立评审**：独立上下文 + 与实现不同的模型。
+- **检索纪律**：符号问题走代码智能工具，宽读派子代理，grep 只用于字面文本。
+
+## 仓库结构
+
+```text
+.
+├── .claude-plugin/
+│   ├── plugin.json
+│   ├── marketplace.json
+│   └── icon.png
+├── .github/workflows/validate.yml
+├── skills/
+│   ├── ai-feature-flow/SKILL.md
+│   ├── ai-verify/SKILL.md
+│   └── ai-risk-review/SKILL.md
+├── scripts/
+│   ├── verify.sh
+│   ├── behavior_diff.py
+│   ├── format_changed.py
+│   └── session_metrics.py
+├── templates/
+│   ├── workflow.env.example
+│   ├── CLAUDE.snippet.md
+│   └── personal-test/
+├── examples/minimal/
+├── tests/
+│   └── test_scripts.py
+├── docs/
+│   └── METHODOLOGY.md
+├── CHANGELOG.md
+└── LICENSE
+```
+
+## 开发与测试
+
+本地检查：
+
+```bash
+bash -n scripts/verify.sh
+bash -n templates/personal-test/run.example.sh
+shellcheck -S error scripts/verify.sh templates/personal-test/run.example.sh
+python -m compileall -q scripts tests
+python -m unittest discover -s tests -v
+claude plugin validate .
+```
+
+CI 在 push 与 PR 时运行同一套检查：`.github/workflows/validate.yml`。
+
+端到端安装验证（推送后执行）见 [`docs/INSTALL_TEST.md`](docs/INSTALL_TEST.md)。
+
+发布版本：
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+## 安全与脱敏
+
+- 本仓库不包含任何具体项目的源码、文档、内网地址、数据库路径、凭据或业务数据。
+- 不要提交 `.env`、`*.local.json`、日志、测试报告或任何密钥。
+- 如果你 fork 后加入项目专属适配，请把适配留在项目仓库，不要回传到公开仓库。
+- 发布前建议跑一次密钥扫描，并检查 `git diff --cached` 的文件清单。
+
+## 兼容性
+
+- Claude Code 插件格式；技能按描述按需加载。
+- 脚本需要 bash 与 Python 3.10+。
+- `format_changed.py` 需要 clang-format；可通过 `CLANG_FORMAT` 指定路径。
+- `session_metrics.py` 默认读取 `~/.claude/projects/<project-slug>` 下的会话转录。
+
+## License
+
+MIT

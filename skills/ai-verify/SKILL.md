@@ -1,0 +1,76 @@
+---
+name: ai-verify
+description: 在声称完成、修复或全绿之前，运行构建与测试并给出证据。Evidence-based verification: no command output, no claim of pass; use before completion, commits or merges.
+---
+
+# AI Verify
+
+## 规则
+
+没有运行输出，不得说“通过”“已修复”“全绿”。证据先于结论。
+
+## 命令入口
+
+插件提供 `scripts/verify.sh`。复制到项目的 `.claude/ai/verify.sh`，并用 `.claude/ai/workflow.env` 配置命令：
+
+```bash
+bash .claude/ai/verify.sh full
+bash .claude/ai/verify.sh quick
+bash .claude/ai/verify.sh run
+bash .claude/ai/verify.sh lib
+bash .claude/ai/verify.sh gui
+```
+
+如果项目已有等价入口，直接使用项目命令，不要为了插件改构建体系。
+
+## 证据报告
+
+```text
+验证结果
+- 命令: <command>
+- 构建: exit=<0|1>
+- 测试: exit=<0|1>
+- 用例: <cases> / 断言: <assertions>
+- 结论: PASS|FAIL
+```
+
+只写实际输出中的数字。失败时给出首个真实错误和日志路径。
+
+## 已知红与新增失败
+
+- 已知红必须在覆盖地图或 flaky 清单中登记。
+- 未登记失败阻断交付。
+- 合并主分支后只处理新增失败。
+
+## 可选：个人测试体系
+
+把测试工程与运行器放在不进主仓库的独立目录（例如 `.claude/personal/test/`），提供：
+
+- `quick`：每任务定向回归
+- `personal`：交付前全量
+- `report`：JUnit 留档
+- `regression`：与基线报告对比，只列新增失败
+- `sync-check`：个人副本与主仓库的漂移检查
+
+新增测试优先落个人测试目录，不改仓库既有测试；禁止为测试在生产代码加钩子。
+
+## UI 冒烟
+
+改动触及界面渲染（布局、控件、文案）时必须补 UI 冒烟；未跑要写明原因与风险接受人。
+
+## 失败处理
+
+1. 读日志，定位第一个真实错误，不看后续级联错误。
+2. 同一失败连续 3 次，停止重试，转 systematic-debugging。
+3. 修复后重跑同一命令，不用“应该能过”代替输出。
+4. 既有基线问题标注“非本次引入”，给出基线证据。
+
+## 完成前检查
+
+- [ ] 全量或计划指定的最小验证已运行
+- [ ] 定向回归已运行
+- [ ] 输出含实际用例数/断言数
+- [ ] 已知红与新增失败已区分
+- [ ] 改动触及界面时 UI 冒烟已运行
+- [ ] 只格式化改动行
+- [ ] 手工验收已回填或有风险接受
