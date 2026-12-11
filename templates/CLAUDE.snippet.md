@@ -7,6 +7,7 @@ portable part.
 ## Workflow precedence
 
 - Non-trivial software changes (new features, ports/clones, data migrations, cross-module refactors, risky fixes) use the `ai-feature-flow` skill as the primary workflow.
+- Testing an existing feature, migration, desktop GUI, analysis pipeline or permission behavior uses `ai-test-flow`: plan → preflight → sandbox → execute → evidence → cleanup → report.
 - Brainstorming is only for unresolved product decisions. A brainstorming session hook firing first does not replace the baseline, gates or ledger.
 - On first use in a repository, initialize the workspace: `bash <plugin-root>/scripts/init_workspace.sh . --with-skeletons` (the flag is optional; it adds `baseline.md`, `plan.md` and `ledger.md` skeletons).
 - If the project forbids automatic builds, ask once in Phase 0 for build authorization covering both the baseline and delivery.
@@ -37,7 +38,8 @@ portable part.
 - An unconfigured workspace reports `SKIP` (exit 3), not `PASS`; use `--allow-empty` only for an intentional no-op run.
 - `verify.sh` writes a per-run summary under `.claude/ai/logs/summary-*.md`; quote it as evidence.
 - Run the full build and tests before delivery; add a UI smoke check when the change touches rendering.
-- For native desktop clients, start from `templates/ui-smoke/`; keep any generated smoke script under `.claude/ai/`.
+- For behavior, data-migration or permission tests, use `ai-test-flow` and `scripts/e2e_report.py`; a crash is a product failure unless the test is about crash recovery.
+- For native desktop clients, start from `templates/ui-smoke/`; keep any generated smoke script and test cases under `.claude/ai/tests/`.
 - Format changed lines only; no whole-repository reformatting.
 
 ## Review

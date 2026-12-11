@@ -4,9 +4,11 @@ import importlib.util
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -376,13 +378,42 @@ class PluginManifestTest(unittest.TestCase):
 
     def test_skills_have_frontmatter(self):
         skills = sorted((ROOT / "skills").glob("*/SKILL.md"))
-        self.assertEqual(len(skills), 3)
+        self.assertEqual(len(skills), 4)
+        names = set()
         for path in skills:
             text = path.read_text(encoding="utf-8")
             self.assertTrue(text.startswith("---"), path)
             frontmatter = text.split("---", 2)[1]
             self.assertIn("name:", frontmatter, path)
             self.assertIn("description:", frontmatter, path)
+            names.add(frontmatter.split("name:", 1)[1].splitlines()[0].strip())
+        self.assertIn("ai-test-flow", names)
+
+    def test_test_flow_assets_exist(self):
+        assets = [
+            ROOT / "skills" / "ai-test-flow" / "SKILL.md",
+            ROOT / "templates" / "e2e" / "test-plan.md",
+            ROOT / "templates" / "e2e" / "cases.example.json",
+            ROOT / "templates" / "e2e" / "preflight.example.json",
+            ROOT / "templates" / "data-migration" / "README.md",
+            ROOT / "docs" / "TESTING.md",
+        ]
+        for path in assets:
+            self.assertTrue(path.is_file(), path)
+
+    def test_ui_smoke_has_test_actions(self):
+        text = (ROOT / "templates" / "ui-smoke" / "uia_smoke.ps1").read_text(
+            encoding="utf-8"
+        )
+        for action in (
+            "wait_for",
+            "assert_text",
+            "expect_dialog",
+            "dismiss_dialog",
+            "process_alive",
+            "crash_check",
+        ):
+            self.assertIn(action, text, action)
 
 
 class InitWorkspaceTest(unittest.TestCase):
@@ -409,6 +440,10 @@ class InitWorkspaceTest(unittest.TestCase):
             "behavior_diff.py",
             "format_changed.py",
             "session_metrics.py",
+            "preflight.py",
+            "e2e_report.py",
+            "db_snapshot.py",
+            "package_verify.py",
             "workflow.env",
         ):
             self.assertTrue((work / name).is_file(), name)
@@ -484,6 +519,397 @@ class InitWorkspaceTest(unittest.TestCase):
         result = self.run_init(str(self.root), "--with-skeletons")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(ledger.read_text(encoding="utf-8"), "# custom ledger\n")
+
+
+class PreflightTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.script = ROOT / "scripts" / "preflight.py"
+
+    def write_config(self, checks):
+        path = self.root / "preflight.json"
+        path.write_text(json.dumps({"checks": checks}), encoding="utf-8")
+        return path
+
+    def run_preflight(self, config, *args):
+        return run(
+            [PYTHON, str(self.script), "--config", str(config), *args], self.root
+        )
+
+    def test_missing_config_exits_2(self):
+        result = self.run_preflight(self.root / "missing.json")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("missing config", (result.stdout + result.stderr).lower())
+
+    def test_invalid_config_exits_2(self):
+        path = self.root / "bad.json"
+        path.write_text("{not json", encoding="utf-8")
+        result = self.run_preflight(path)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("invalid config", (result.stdout + result.stderr).lower())
+
+    def test_empty_checks_skip(self):
+        result = self.run_preflight(self.write_config([]))
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("RESULT: SKIP", result.stdout)
+
+    def test_file_and_optional_checks(self):
+        present = self.root / "present.txt"
+        present.write_text("x", encoding="utf-8")
+        checks = [
+            {"id": "present", "type": "file_exists", "path": str(present)},
+            {
+                "id": "optional",
+                "type": "file_exists",
+                "path": str(self.root / "missing.txt"),
+                "optional": True,
+            },
+        ]
+        out = self.root / "out.json"
+        result = self.run_preflight(
+            self.write_config(checks), "--json-out", str(out)
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(data["status"], "PASS")
+        statuses = {item["id"]: item["status"] for item in data["checks"]}
+        self.assertEqual(statuses["present"], "PASS")
+        self.assertEqual(statuses["optional"], "SKIP")
+
+    def test_blocking_failure(self):
+        checks = [
+            {
+                "id": "missing",
+                "type": "file_exists",
+                "path": str(self.root / "nope"),
+            }
+        ]
+        result = self.run_preflight(self.write_config(checks))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("RESULT: FAIL", result.stdout)
+
+    def test_sqlite_writable(self):
+        db = self.root / "a.db"
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE t(x)")
+        conn.commit()
+        conn.close()
+        checks = [{"id": "db", "type": "sqlite_writable", "path": str(db)}]
+        result = self.run_preflight(self.write_config(checks))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        checks = [
+            {
+                "id": "db",
+                "type": "sqlite_writable",
+                "path": str(self.root / "missing.db"),
+            }
+        ]
+        result = self.run_preflight(self.write_config(checks))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_build_freshness(self):
+        artifact = self.root / "app.exe"
+        source = self.root / "src.c"
+        artifact.write_text("bin", encoding="utf-8")
+        source.write_text("src", encoding="utf-8")
+        now = time.time()
+        os.utime(source, (now - 10, now - 10))
+        os.utime(artifact, (now, now))
+        checks = [
+            {
+                "id": "fresh",
+                "type": "build_freshness",
+                "artifact": str(artifact),
+                "sources": [str(source)],
+            }
+        ]
+        result = self.run_preflight(self.write_config(checks))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        os.utime(source, (now + 10, now + 10))
+        result = self.run_preflight(self.write_config(checks))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_command_check(self):
+        checks = [
+            {
+                "id": "ok",
+                "type": "command",
+                "command": [PYTHON, "-c", "print('ok')"],
+                "expect_exit": 0,
+                "expect_regex": "ok",
+            }
+        ]
+        result = self.run_preflight(self.write_config(checks))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class E2EReportTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.script = ROOT / "scripts" / "e2e_report.py"
+
+    def write_results(self, cases, title="smoke"):
+        path = self.root / "cases.json"
+        path.write_text(
+            json.dumps({"title": title, "cases": cases}), encoding="utf-8"
+        )
+        return path
+
+    def run_report(self, results, out_dir):
+        return run(
+            [
+                PYTHON,
+                str(self.script),
+                "--results",
+                str(results),
+                "--out-dir",
+                str(out_dir),
+            ],
+            self.root,
+        )
+
+    def test_pass_report(self):
+        results = self.write_results(
+            [
+                {
+                    "id": "a",
+                    "status": "pass",
+                    "layer": "e2e",
+                    "expected": "ok",
+                    "actual": "ok",
+                    "classification": "product",
+                }
+            ]
+        )
+        out = self.root / "out"
+        result = self.run_report(results, out)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+        self.assertTrue((out / "report.md").is_file())
+        data = json.loads((out / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["totals"]["pass"], 1)
+
+    def test_fail_exit_1(self):
+        results = self.write_results(
+            [{"id": "b", "status": "fail", "classification": "product"}]
+        )
+        out = self.root / "out"
+        result = self.run_report(results, out)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("RESULT: FAIL", result.stdout)
+        self.assertIn("b", (out / "report.md").read_text(encoding="utf-8"))
+
+    def test_blocked_exit_3(self):
+        results = self.write_results(
+            [{"id": "c", "status": "blocked", "classification": "environment"}]
+        )
+        out = self.root / "out"
+        result = self.run_report(results, out)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("RESULT: BLOCKED", result.stdout)
+
+    def test_usage_exit_2(self):
+        result = run([PYTHON, str(self.script)], self.root)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+
+class DbSnapshotTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.db = self.root / "test.db"
+        self.script = ROOT / "scripts" / "db_snapshot.py"
+        conn = sqlite3.connect(self.db)
+        conn.execute("CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT)")
+        conn.executemany(
+            "INSERT INTO items(id, name) VALUES(?, ?)", [(1, "a"), (2, "b")]
+        )
+        conn.commit()
+        conn.close()
+
+    def snapshot(self, out, *args):
+        return run(
+            [
+                PYTHON,
+                str(self.script),
+                "snapshot",
+                "--db",
+                str(self.db),
+                "--out",
+                str(out),
+                *args,
+            ],
+            self.root,
+        )
+
+    def diff(self, before, after):
+        return run(
+            [
+                PYTHON,
+                str(self.script),
+                "diff",
+                "--before",
+                str(before),
+                "--after",
+                str(after),
+            ],
+            self.root,
+        )
+
+    def test_same_snapshot(self):
+        first = self.root / "a.json"
+        second = self.root / "b.json"
+        self.assertEqual(self.snapshot(first).returncode, 0)
+        self.assertEqual(self.snapshot(second).returncode, 0)
+        result = self.diff(first, second)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: SAME", result.stdout)
+
+    def test_detects_change(self):
+        before = self.root / "a.json"
+        after = self.root / "b.json"
+        self.assertEqual(self.snapshot(before).returncode, 0)
+        conn = sqlite3.connect(self.db)
+        conn.execute("INSERT INTO items(id, name) VALUES(3, 'c')")
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.snapshot(after).returncode, 0)
+        result = self.diff(before, after)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("items", result.stdout)
+        self.assertIn("RESULT: DIFFERENT", result.stdout)
+
+    def test_full_rows_report_added_row(self):
+        before = self.root / "a.json"
+        after = self.root / "b.json"
+        self.assertEqual(self.snapshot(before, "--full").returncode, 0)
+        conn = sqlite3.connect(self.db)
+        conn.execute("INSERT INTO items(id, name) VALUES(4, 'd')")
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.snapshot(after, "--full").returncode, 0)
+        result = self.diff(before, after)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("added", result.stdout)
+
+    def test_detects_new_table(self):
+        before = self.root / "a.json"
+        after = self.root / "b.json"
+        self.assertEqual(self.snapshot(before).returncode, 0)
+        conn = sqlite3.connect(self.db)
+        conn.execute("CREATE TABLE extra(x)")
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.snapshot(after).returncode, 0)
+        result = self.diff(before, after)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("extra", result.stdout)
+
+
+class PackageVerifyTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.script = ROOT / "scripts" / "package_verify.py"
+        (self.root / "a.txt").write_text("alpha", encoding="utf-8")
+        (self.root / "sub").mkdir()
+        (self.root / "sub" / "b.bin").write_bytes(b"bravo")
+        self.manifest = self.root / "manifest.json"
+
+    def generate(self):
+        return run(
+            [
+                PYTHON,
+                str(self.script),
+                "--generate",
+                "--root",
+                str(self.root),
+                "--manifest",
+                str(self.manifest),
+            ],
+            self.root,
+        )
+
+    def verify(self, *args):
+        return run(
+            [
+                PYTHON,
+                str(self.script),
+                "--root",
+                str(self.root),
+                "--manifest",
+                str(self.manifest),
+                *args,
+            ],
+            self.root,
+        )
+
+    def test_generate_and_verify(self):
+        result = self.generate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(self.manifest.is_file())
+        data = json.loads(self.manifest.read_text(encoding="utf-8"))
+        paths = {item["path"] for item in data["files"]}
+        self.assertIn("a.txt", paths)
+        self.assertIn("sub/b.bin", paths)
+        self.assertNotIn("manifest.json", paths)
+
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: OK", result.stdout)
+
+    def test_detects_corruption(self):
+        self.assertEqual(self.generate().returncode, 0)
+        (self.root / "a.txt").write_text("ALPHA", encoding="utf-8")
+        result = self.verify()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("RESULT: MISMATCH", result.stdout)
+
+    def test_detects_missing(self):
+        self.assertEqual(self.generate().returncode, 0)
+        (self.root / "sub" / "b.bin").unlink()
+        result = self.verify()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_strict_extra(self):
+        self.assertEqual(self.generate().returncode, 0)
+        (self.root / "extra.txt").write_text("extra", encoding="utf-8")
+        self.assertEqual(self.verify().returncode, 0)
+        result = self.verify("--strict-extra")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("extra.txt", result.stdout)
+
+    def test_rejects_path_escape(self):
+        outside = self.root.parent / "outside.txt"
+        outside.write_text("outside", encoding="utf-8")
+        self.addCleanup(lambda: outside.unlink(missing_ok=True))
+        manifest = {
+            "version": 1,
+            "files": [
+                {
+                    "path": "../outside.txt",
+                    "size": outside.stat().st_size,
+                    "sha256": "0" * 64,
+                }
+            ],
+        }
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        result = self.verify()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("path escape", result.stdout)
+
+    def test_usage_exit_2(self):
+        result = run([PYTHON, str(self.script)], self.root)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

@@ -1,17 +1,21 @@
 # UI Smoke Template (Windows / UI Automation)
 
-A dependency-free PowerShell driver for smoke-testing native Windows desktop
-apps that expose UI Automation (Qt Widgets, WinForms, WPF, MFC).
+A dependency-free PowerShell driver for smoke and behavior tests of native
+Windows desktop apps that expose UI Automation (Qt Widgets, WinForms, WPF,
+MFC).
 
-Use it when a change touches rendering and no project-specific GUI harness
-exists. Copy `uia_smoke.ps1` into `<repo>/.claude/ai/` and keep the step file
-next to it; do not rely on a one-off script that only ran in one session.
+Use it when a change touches rendering, or when a test flow needs to drive an
+existing desktop feature. Copy `uia_smoke.ps1` into `<repo>/.claude/ai/tests/`
+and keep the step file next to it; do not rely on a one-off script that only
+ran in one session.
 
 ## Usage
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File uia_smoke.ps1 `
-    -ProcessName MyApp -Steps steps.json
+    -ProcessName MyApp -Steps steps.json `
+    -FailureScreenshot evidence/failure.png `
+    -Report evidence/uia-report.json
 ```
 
 Or locate the window by title:
@@ -21,8 +25,9 @@ powershell -ExecutionPolicy Bypass -File uia_smoke.ps1 `
     -WindowTitle "My App" -Steps steps.json
 ```
 
-Exit code `0` means every step succeeded; `1` means a step failed. Screenshots
-are saved where the step says.
+Exit code `0` means every step succeeded; `1` means a step failed. The optional
+`-FailureScreenshot` is captured on the first failure. The optional `-Report`
+writes a per-step JSON report for `scripts/e2e_report.py`.
 
 ## Step file
 
@@ -32,31 +37,53 @@ are saved where the step says.
   {"action": "set", "idSuffix": "edtUserName", "value": "YOUR_USER"},
   {"action": "set", "idSuffix": "edtPassword", "value": "YOUR_PASSWORD"},
   {"action": "click", "idSuffix": "btnLogin"},
-  {"action": "wait", "ms": 3000},
-  {"action": "click", "idSuffix": "btnSettings"},
+  {"action": "wait_for", "idSuffix": "btnSettings", "timeoutMs": 15000},
   {"action": "click", "name": "Data Transfer"},
   {"action": "assert", "idSuffix": "importPlanTable"},
-  {"action": "screenshot", "path": "smoke.png"}
+  {"action": "wait_for", "text": "Operation completed", "timeoutMs": 30000},
+  {"action": "assert_text", "idSuffix": "lblImportPlanSummary", "text": "Succeeded: 1"},
+  {"action": "crash_check", "dumpDir": "C:/Users/me/AppData/Local/CrashDumps"},
+  {"action": "screenshot", "path": "evidence/smoke.png"}
 ]
 ```
 
-Supported actions:
+## Actions
 
 | action | fields | behavior |
 |---|---|---|
-| `click` | `idSuffix` or `name` | Invoke, SelectionItem, then mouse fallback |
+| `click` | `idSuffix` or `name`, optional `retry` | Invoke, SelectionItem, then mouse fallback |
 | `set` | `idSuffix` or `name`, `value` | `ValuePattern.SetValue` |
-| `find` | `idSuffix` or `name` | print control type or fail |
-| `assert` | `idSuffix` or `name` | fail when the element is absent |
+| `keys` | `idSuffix` or `name`, `value` | focus the element and send `SendKeys` (e.g. `^v`) |
+| `find` | `idSuffix`, `name`, `text`, `regex` | print control type or fail |
+| `assert` | `idSuffix`, `name`, `text`, `regex` | fail when the element is absent/disabled |
+| `assert_text` | selector or `text`/`regex` | fail when the visible text does not match |
+| `wait_for` | selector or `text`/`regex`, `timeoutMs`, `intervalMs` | wait until visible; fails on timeout or process exit |
+| `expect_dialog` | `title` or `text`/`regex`, `button`, `timeoutMs` | wait for a dialog, optionally click a button |
+| `dismiss_dialog` | `button` (default `Confirm`) | expect and dismiss a dialog (in-window or top-level) |
+| `toggle` | `idSuffix`/`name`, `state` (`on`/`off`) | set/verify a checkbox or radio button |
+| `get_state` | `idSuffix`/`name` | print the TogglePattern state |
+| `process_alive` | — | fail if the process or main window is gone |
+| `crash_check` | optional `dumpDir` | fail on a dead window or a new `*.dmp` since start |
 | `wait` | `ms` | sleep |
-| `screenshot` | `path` | capture the primary screen |
-| `dump` | optional `filter` | print automation ids/names for discovery |
+| `screenshot` | `path` | capture the primary screen (`.png` only) |
+| `dump` | optional `filter` | print control type, name, automation id and rect |
+
+Common fields: `label`, `optional` (record SKIP instead of failing), `retry`.
+A missing expected dialog is a failure unless `optional` is set.
 
 ## Finding automation ids
 
 Start with `{"action": "dump", "filter": "<text>"}`. For Qt Widgets the
 `AutomationId` is the object-name path from the top-level widget, so
 `idSuffix` matching is usually the most stable selector.
+
+## Elevation and UIPI
+
+- A normal-integrity driver cannot send input to an elevated app. Run the
+  driver at the same integrity level as the app, or avoid elevation by fixing
+  data-directory permissions / using a sandbox copy.
+- Prefer one elevated driver session over one UAC prompt per test step.
+- Record the elevation count in the test report; it is a cost metric.
 
 ## Caveats
 
@@ -65,8 +92,13 @@ Start with `{"action": "dump", "filter": "<text>"}`. For Qt Widgets the
 - It matches the window by process id plus `-WindowTitle` (exact, then
   substring) and retries startup for up to 10 seconds.
 - Hidden widgets are not in the UIA tree; assert only visible state.
-- Modal dialogs may block the parent window; close or handle them first.
-- `set` uses `ValuePattern`; some custom editors expose the text through a
-  child element instead.
-- Screenshots must end with `.png` and capture the primary screen; run the
-  driver on an unlocked desktop.
+- Modal dialogs may block the parent window; use `expect_dialog` /
+  `dismiss_dialog` instead of fixed sleeps.
+- Qt read-only editors reject `ValuePattern.SetValue`; use the app's file
+  dialog or the `keys` action. `SendKeys` treats `+^%~(){}[]` specially, so
+  escape or avoid those characters in literal text.
+- Qt checkboxes/radio buttons expose TogglePattern; use `toggle`/`get_state`
+  rather than assuming an `is_checked` API.
+- After a crash the window handle is invalid; `wait_for` and `crash_check`
+  stop early instead of polling a dead UI.
+- Screenshots capture the primary screen only; run on an unlocked desktop.

@@ -1,0 +1,60 @@
+{
+  "checks": [
+    {
+      "id": "app-artifact",
+      "type": "file_exists",
+      "path": "build/Release/MyApp.exe"
+    },
+    {
+      "id": "build-freshness",
+      "type": "build_freshness",
+      "artifact": "build/Release/MyApp.exe",
+      "sources": ["src"]
+    },
+    {
+      "id": "model-files",
+      "type": "files_exist",
+      "paths": ["models/model.engine"],
+      "optional": true
+    },
+    {
+      "id": "test-db-writable",
+      "type": "sqlite_writable",
+      "path": "test-data/app.db"
+    },
+    {
+      "id": "test-workdir-writable",
+      "type": "dir_writable",
+      "path": "test-runs"
+    },
+    {
+      "id": "disk-space",
+      "type": "disk_space",
+      "path": ".",
+      "min_free_mb": 2048
+    },
+    {
+      "id": "no-stale-app",
+      "type": "process_absent",
+      "name": "MyApp.exe"
+    },
+    {
+      "id": "test-port-free",
+      "type": "port_free",
+      "host": "127.0.0.1",
+      "port": 8765
+    },
+    {
+      "id": "runtime-env",
+      "type": "env",
+      "name": "MYAPP_HOME",
+      "optional": true
+    },
+    {
+      "id": "elevation",
+      "type": "elevation",
+      "expect": "user",
+      "optional": true
+    }
+  ]
+}

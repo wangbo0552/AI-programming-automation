@@ -1,25 +1,33 @@
-# Personal test suite (optional pattern)
+# Personal test suite
 
-This folder is a skeleton, not a universal runner. Copy it to a directory the
-product repository does not track (for example `.claude/personal/test/`) and
-adapt the paths and commands to your build system.
+Copy this directory to a path the product repository does not track (for
+example `.claude/personal/test/`), copy `personal-test.env.example` to
+`personal-test.env`, and adapt the commands to your build system.
+
+The runner is intentionally small: it gives the AI workflow a stable
+`quick / personal / preflight / report / regression / cleanup / sync-check`
+entry without modifying the product repository's tests or adding hooks to
+production code.
 
 ## Why
 
 Product repositories often have slow or incomplete test entry points. A
-personal suite lets the AI workflow run targeted regressions on every task
-without modifying the product's tests or adding hooks to production code.
+personal suite lets the AI workflow run targeted regressions on every task,
+a preflight gate before expensive E2E work, and a baseline comparison after
+merging the main branch.
 
 ## Layout
 
 ```text
 personal/test/
-├── run.sh                  # quick | personal | report | regression | sync-check
+├── run.sh                  # the runner (copy of run.example.sh)
+├── personal-test.env       # commands for your project (copy the example)
 ├── project/                # your own test project(s)
 ├── fixtures/               # real-data fixtures or generators
-├── reports/                # JUnit or text reports per run
+├── reports/                # per-run logs / JUnit / text reports
+├── baseline/               # stable reports used by the regression mode
 ├── flaky.md                # known-flaky tests and why
-├── coverage-map.md         # risk → test case mapping
+├── coverage-map.md         # risk -> test case mapping
 └── test-plan-template.md   # per-feature plan
 ```
 
@@ -27,16 +35,38 @@ personal/test/
 
 | Mode | When | Behavior |
 |---|---|---|
-| `quick` | every task | build and run the fast unit tests |
-| `personal` | end of each batch / before delivery | run the full personal suite |
-| `report` | before delivery | write a JUnit report for the baseline/regression comparison |
-| `regression <baseline>` | after merging the main branch | list only new failures |
-| `sync-check` | end of each batch | detect drift between the personal copy and the product repo |
+| `quick` | every task | preflight (if configured) + fast unit tests |
+| `personal` | end of batch / before delivery | preflight + full personal suite |
+| `preflight` | before any E2E run | environment checks only; blocks on failure |
+| `report` | before delivery | list the latest reports |
+| `regression <baseline>` | after merging main | compare stable report files; list only new changes |
+| `cleanup` | after a test run | delete test data/processes |
+| `sync-check` | end of each batch | run the configured drift check |
+
+Exit codes: `0 PASS`, `1 FAIL`, `2 usage/config`, `3 SKIP` (nothing executed).
+
+## Configuration
+
+`personal-test.env` (see `personal-test.env.example`):
+
+```bash
+PREFLIGHT_CMD="python ../scripts/preflight.py --config preflight.json"
+QUICK_CMD="ctest --output-on-failure -L quick"
+PERSONAL_CMD="ctest --output-on-failure"
+CLEANUP_CMD="rm -rf fixtures/tmp"
+SYNC_CHECK_CMD="diff -r project ../tests/project"
+REGRESSION_PATTERN="*.junit.xml"
+```
+
+Use real storage paths and clean up the subtree the test created. Do not add
+environment-variable hooks to production code just for tests.
 
 ## Rules
 
-- Use real storage paths and clean up the subtree the test created.
-- Do not add environment-variable hooks to production code just for tests.
-- New tests go in the personal suite; do not modify the product repository's existing tests.
-- Register known-red and flaky tests explicitly. A baseline failure is not a regression, but it must be listed.
+- New tests go in the personal suite; do not modify the product repository's
+  existing tests.
+- Register known-red and flaky tests explicitly. A baseline failure is not a
+  regression, but it must be listed.
 - Attach the command, case count and assertion count to the task ledger.
+- A preflight failure blocks the test steps; do not retry around it.
+- Cleanup must be idempotent and must run even when a test fails.

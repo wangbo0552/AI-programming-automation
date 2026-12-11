@@ -1,0 +1,65 @@
+{
+  "title": "Import/export smoke",
+  "cases": [
+    {
+      "id": "launch",
+      "title": "App launches and logs in",
+      "layer": "ui",
+      "status": "pass",
+      "classification": "product",
+      "expected": "main window visible",
+      "actual": "main window visible",
+      "evidence": ["evidence/01-main.png"]
+    },
+    {
+      "id": "import-new",
+      "title": "Import a new record",
+      "layer": "e2e",
+      "status": "pass",
+      "classification": "product",
+      "expected": "1 record, 4 pictures",
+      "actual": "1 record, 4 pictures",
+      "evidence": ["evidence/import.json"]
+    },
+    {
+      "id": "import-duplicate",
+      "title": "Re-import an existing record",
+      "layer": "e2e",
+      "status": "skip",
+      "classification": "expected",
+      "expected": "skipped as duplicate",
+      "actual": "Skipped: 1",
+      "evidence": ["evidence/duplicate.png"]
+    },
+    {
+      "id": "import-reference-conflict",
+      "title": "Reference record points to another package",
+      "layer": "e2e",
+      "status": "skip",
+      "classification": "expected",
+      "expected": "preview fails with a conflict message",
+      "actual": "Identity conflict: Record is already referenced from another package",
+      "notes": "Use Reference import only after removing the old index."
+    },
+    {
+      "id": "export-roundtrip",
+      "title": "Export and verify every hash",
+      "layer": "e2e",
+      "status": "pass",
+      "classification": "product",
+      "expected": "all manifest hashes match",
+      "actual": "184 files, 0 mismatch",
+      "evidence": ["evidence/package-verify.json"]
+    },
+    {
+      "id": "gpu-model",
+      "title": "AI model loads on this machine",
+      "layer": "environment",
+      "status": "blocked",
+      "classification": "environment",
+      "expected": "model loads and inference runs",
+      "actual": "engine targets a different GPU architecture",
+      "notes": "Run on the supported GPU or provide a compatible engine."
+    }
+  ]
+}
