@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here.
 
+## 0.1.1 - 2026-12-11
+
+### Added
+
+- `scripts/init_workspace.sh`: one-command workspace bootstrap that copies the helper scripts, creates `workflow.env` from the template and adds only the generated `.claude/ai/` to the repository-local git exclude. Idempotent; `--force` overwrites scripts, `--force-config` overwrites `workflow.env`. The script checks every copy/write and fails with a non-zero exit code.
+- `templates/review-brief.md`: independent review brief with input trimming, two-stage review, out-of-scope rules, budget and severity gate.
+- `templates/port-task-brief.md`: port/clone task brief (reference inventory, copy + targeted diff, adaptation table, fidelity checklist).
+- `templates/ledger.md`: ledger skeleton covering tasks, deviations, review findings and the four Phase 6 metrics.
+- `templates/ui-smoke/`: generic Windows UI Automation smoke driver (step JSON, element discovery dump, screenshots) plus usage notes.
+- Phase 6 metric definitions in `ai-feature-flow`.
+
+### Changed
+
+- `ai-feature-flow` and `ai-risk-review`: review input is limited to the branch diff, new-file list, baseline and plan; two-stage review; third-party internals and pre-existing reference limits are explicitly out of scope; the review budget is observable (changed files + direct callers, ≤20 files, ≤15 findings, list uncovered items); Critical/Important findings are reported individually.
+- `ai-feature-flow` description now covers new features, ports, migrations and risky fixes; `templates/CLAUDE.snippet.md` adds workflow precedence so brainstorming hooks cannot replace the workflow gates.
+- Phase 0 documents workspace initialization, one-shot build authorization, configuration-authority probes and a code-intelligence fallback.
+- `session_metrics.py`: build detection splits commands on newlines/separators (quote-aware), strips env assignments and wrappers, and recognizes `msbuild`, `cmake --build`, `ninja`, `make`, `mingw32-make`, `gmake`, `nmake` and `jom`; subagent transcripts under `<session>/subagents/agent-*.jsonl` (and legacy root-level `agent-*.jsonl`) are included; token counts, cache creation and a subagent table are reported.
+- `templates/ui-smoke/uia_smoke.ps1`: DPI awareness, window-title matching and retry, element enabled/offscreen checks, `.png`-only screenshots with disposal, stderr failures and empty-step validation.
+
+### Fixed
+
+- `session_metrics.py` counted `where msbuild`, grep patterns and log reads as builds (one real session reported 10 builds for 4 actual `msbuild` invocations).
+- Subagent token and tool usage was invisible to the metrics (one review run used 165 tool calls and ~387k output tokens without appearing in the report).
+- Sessions without `cost-state` events no longer imply a zero cost; the report labels the cost as main-session-only and prints token counts instead.
+
 ## 0.1.0 - 2026-12-11
 
 ### Added

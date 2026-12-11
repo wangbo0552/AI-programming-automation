@@ -4,6 +4,13 @@ Merge this snippet into your project's `CLAUDE.md`. Keep project-specific
 module names, paths and commands in the project file; this snippet is the
 portable part.
 
+## Workflow precedence
+
+- Non-trivial software changes (new features, ports/clones, data migrations, cross-module refactors, risky fixes) use the `ai-feature-flow` skill as the primary workflow.
+- Brainstorming is only for unresolved product decisions. A brainstorming session hook firing first does not replace the baseline, gates or ledger.
+- On first use in a repository, initialize the workspace: `bash <plugin-root>/scripts/init_workspace.sh .`
+- If the project forbids automatic builds, ask once in Phase 0 for build authorization covering both the baseline and delivery.
+
 ## Tiering
 
 - Tier 0: Q&A, code lookup, one-line edit — do it directly.
@@ -15,6 +22,7 @@ portable part.
 - Freeze the behavior contract: public API, directory layout, error codes, deletion semantics, message language.
 - Write the module boundary whitelist: existing modules allowed to change + new files. Anything outside needs a recorded reason.
 - Probe real data or real configuration read-only before design sign-off.
+- When the same configuration exists in several files, confirm which one the runtime actually reads before trusting it.
 
 ## Implementation
 
@@ -27,12 +35,17 @@ portable part.
 
 - No command output, no claim of “pass”, “fixed” or “all green”.
 - Run the full build and tests before delivery; add a UI smoke check when the change touches rendering.
+- For native desktop clients, start from `templates/ui-smoke/`; keep any generated smoke script under `.claude/ai/`.
 - Format changed lines only; no whole-repository reformatting.
 
 ## Review
 
 - Final review uses a separate context and a model different from the implementer.
+- Feed the reviewer the branch diff, new-file list, baseline and plan — not the whole repository.
 - Findings need `file:line`, a concrete failure scenario and a fix suggestion.
+- Review budget: cover at most the changed files plus their direct callers (≤20 files) and report at most 15 findings; list what is still uncovered and stop.
+- Out of scope for the reviewer: third-party library internals and pre-existing limits of the reference implementation. Record those in the ledger instead.
+- Report Critical/Important findings individually; collapse Minor findings to one line each.
 
 ## Session budget
 

@@ -22,11 +22,12 @@ jobs:
 
       - name: Shell syntax
         run: |
+          bash -n scripts/init_workspace.sh
           bash -n scripts/verify.sh
           bash -n templates/personal-test/run.example.sh
 
       - name: Shellcheck
-        run: shellcheck -S error scripts/verify.sh templates/personal-test/run.example.sh
+        run: shellcheck -S error scripts/init_workspace.sh scripts/verify.sh templates/personal-test/run.example.sh
 
       - name: Python syntax
         run: python -m compileall -q scripts tests

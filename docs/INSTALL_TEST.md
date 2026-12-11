@@ -27,10 +27,8 @@ available. Expect:
 ```bash
 git clone https://github.com/wangbo0552/AI-programming-automation.git
 cd your-project
-mkdir -p .claude/ai
-cp ../AI-programming-automation/scripts/* .claude/ai/
-cp ../AI-programming-automation/templates/workflow.env.example .claude/ai/workflow.env
-# edit workflow.env for your build system
+bash ../AI-programming-automation/scripts/init_workspace.sh .
+# edit .claude/ai/workflow.env for your build system
 bash .claude/ai/verify.sh full
 ```
 
