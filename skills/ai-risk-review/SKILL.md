@@ -1,6 +1,6 @@
 ---
 name: ai-risk-review
-description: 整分支或高风险改动终审清单，覆盖数据删除、崩溃恢复、并发、事务与路径安全；发现必须带 file:line 与失败场景；不用于日常构建/测试验证（用 ai-verify）或实现修复。Risk review for merges and data deletion, crash recovery, concurrency, transactions and path safety; findings need file:line and failure scenarios; not for routine verification (use ai-verify) or implementing fixes.
+description: 整分支、高风险改动或 Tier 1 风险标记改动的终审清单，覆盖数据删除、崩溃恢复、并发、事务与路径安全；发现必须带 file:line 与失败场景；不用于日常构建/测试验证（用 ai-verify）或实现修复。Risk review for merges, high-risk changes or Tier 1 risk-flagged changes, covering data deletion, crash recovery, concurrency, transactions and path safety; findings need file:line and failure scenarios; not for routine verification (use ai-verify) or implementing fixes.
 ---
 
 # AI Risk Review
@@ -9,6 +9,7 @@ description: 整分支或高风险改动终审清单，覆盖数据删除、崩�
 
 - 独立上下文 + 与实现不同的模型。当前实现会话不能自评。
 - 输入是整分支 diff + 基线行为契约，不是实现者自述。
+- Tier 1 风险标记改动只审该改动 diff + `tier1.md` 的风险标记与测试证据；不要求 `baseline.md`/`plan.md`。
 - 每条发现先验证再修。
 - 把实现者与评审者的模型/会话、reviewer transcript 路径写入账本；`flow_check.py --phase delivery --check-review` 会读取 transcript 校验模型确实不同。
 
@@ -23,6 +24,7 @@ description: 整分支或高风险改动终审清单，覆盖数据删除、崩�
 ## 适用
 
 - 整分支终审
+- Tier 1 风险标记改动（只审该 diff）
 - 数据删除、导出后清理、导入发布
 - 崩溃恢复、日志与事务
 - 记录锁、并发、事务边界

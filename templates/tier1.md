@@ -6,9 +6,14 @@ tier: 1
 
 # Tier 1 change — `<short title>`
 
-Use this file for Tier 1 work: ≤4 tasks, single module, no deletion,
-concurrency or persistence. Do not create `baseline.md`, `plan.md` or
-`ledger.md` unless the change crosses module boundaries.
+Use this file when the change fits one session and is revertible, with no
+irreversible change to persisted data/format, public contract or concurrency
+semantics. Cross-module additive wiring is allowed. Do not create
+`baseline.md`, `plan.md` or `ledger.md` for Tier 1.
+
+If any risk flag is `yes`, fill the `## Review` section and run a focused
+review of this diff; a failure-path test is required. A risk-flagged Tier 1
+change is still Tier 1, not Tier 2.
 
 ## Change
 
@@ -22,6 +27,22 @@ concurrency or persistence. Do not create `baseline.md`, `plan.md` or
 - Exit code: `<0 | 1>`
 - Cases / assertions: `<n> / <n>`
 - Log path: `<path>`
+
+## Risk flags
+
+- data: `no`
+- concurrency: `no`
+- contract: `no`
+- security: `no`
+- Notes: `none`
+
+## Review
+
+Required when any risk flag above is `yes`.
+
+- Reviewer / model: `<name / model>`
+- Findings: `<none | finding + file:line>`
+- Result: `<pass | fixed>`
 
 ## Risk / rollback
 

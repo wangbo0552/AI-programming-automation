@@ -44,9 +44,10 @@ deviations.
 |---|---|---|---|
 | 1 | `<task>` | `<command>` | `<todo/doing/done>` |
 
-Each task starts with a failing test and ends with targeted evidence. Batch
-review every 3–4 tasks; review deletion/recovery/lock/transaction tasks
-individually.
+Each task starts with a failing test and ends with targeted evidence. Prefix a
+task name with `[data]`, `[concurrency]`, `[contract]` or `[security]` when it
+carries that risk flag. Flagged tasks are reviewed individually and need a
+failure-path test; the rest are batch-reviewed every 3–4 tasks.
 
 ## Risks
 

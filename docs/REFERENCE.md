@@ -54,6 +54,9 @@ output on Windows.
   acceptance; frontmatter `tier: 2`.
 - `ledger.md`: task/commit/evidence table, review provenance (including the
   reviewer transcript), findings, deviations, metrics, open items.
-- `tier1.md`: Tier 1 change, targeted verification, risk/rollback, commit.
+- `tier1.md`: Tier 1 change, targeted verification, risk flags, focused review
+  (when flagged), risk/rollback, commit.
 
 Use `flow_check.py --status` to see the current state and the next action.
+For Tier 1, `--strict` treats a missing `## Risk flags` or an unfilled
+`## Review` for a flagged change as a failure.

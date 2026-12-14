@@ -36,7 +36,7 @@ python .claude/ai/flow_check.py --phase delivery --check-git --check-review
 
 它校验 `baseline.md`/`plan.md`/`ledger.md` 的基线字段、计划完成度、评审来源（实现者与评审者模型必须不同）与手工验收；`--check-git` 校验账本 commit，`--check-review` 读取 reviewer transcript 校验模型确实不同。`RESULT: FAIL` 时不得声称可交付。
 
-Tier 1 交付前运行 `python .claude/ai/flow_check.py --tier 1`，只校验 `tier1.md` 的定向验证证据。
+Tier 1 交付前运行 `python .claude/ai/flow_check.py --tier 1`，只校验 `tier1.md` 的定向验证证据；带 `data`/`concurrency`/`contract`/`security` 风险标记时加 `--strict`，确保 `## Review` 已填写。
 
 ## 证据报告
 

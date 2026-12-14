@@ -75,9 +75,11 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 按风险分级编排一次非平凡变更：基线契约、计划、批量实现、独立终审、基线审计、验证与复盘。
 
-- Tier 0：问答/查代码/单行修改，直接做；
-- Tier 1：≤4 任务、单模块、无删除/并发/持久化，内联 + 定向验证，用 `tier1.md` 记录；
-- Tier 2：跨模块、>4 任务、删除/恢复/锁/事务，走完整流程；
+- Tier 0：问答/查代码/不改变行为的单行修改，直接做；
+- Tier 1：单会话可完成、可 revert、不会不可逆地改持久化/公共契约/并发语义；跨模块纯新增也算 Tier 1，用 `tier1.md` 记录；
+- Tier 1（风险标记）：规模仍属 Tier 1 且可 revert，但触及 `data`/`concurrency`/`contract`/`security` 时，加一次聚焦评审和失败路径测试；
+- Tier 2：不可逆、单会话做不完/一次审不完，或需要整分支终审，走完整流程；
+- 分级看功能，评审看任务；`>4 个任务` 只是跨会话预警，硬阈值是“一个会话做不完”；
 - Tier 2 交付前运行 `flow_check.py --phase delivery`（`--check-git --check-review` 校验 commit 与评审 transcript），Tier 1 用 `--tier 1`；计划、账本、评审来源或手工验收未闭合时阻断交付。
 
 触发示例：`用 ai-feature-flow 做这个跨模块功能`、`把参考项目的这个功能移植过来`、`实现这个新功能`。
@@ -294,8 +296,8 @@ claude plugin eval . --case test-flow --runs 1 --max-cost-usd 2 --no-publish --t
 发布版本：
 
 ```bash
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 ## 安全与脱敏

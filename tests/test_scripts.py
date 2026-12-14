@@ -1077,6 +1077,67 @@ Ship a small feature.
             self.root,
         )
 
+    def tier1_doc(
+        self,
+        data="no",
+        concurrency="no",
+        contract="no",
+        security="no",
+        include_flags=True,
+        review=None,
+    ):
+        lines = [
+            "---",
+            "schema: 1",
+            "artifact: tier1",
+            "tier: 1",
+            "---",
+            "",
+            "## Change",
+            "",
+            "- What: small fix",
+            "- Why: fix a bug",
+            "- Files: `src/main.cpp`",
+            "",
+            "## Targeted verification",
+            "",
+            "- Command: `bash scripts/check.sh`",
+            "- Exit code: `0`",
+            "- Cases / assertions: `1 / 1`",
+            "- Log path: `.claude/ai/logs/baseline-check.log`",
+            "",
+        ]
+        if include_flags:
+            lines.extend(
+                [
+                    "## Risk flags",
+                    "",
+                    "- data: `%s`" % data,
+                    "- concurrency: `%s`" % concurrency,
+                    "- contract: `%s`" % contract,
+                    "- security: `%s`" % security,
+                    "- Notes: `none`",
+                    "",
+                ]
+            )
+        if review:
+            lines.extend(review.splitlines())
+            lines.append("")
+        lines.extend(
+            [
+                "## Risk / rollback",
+                "",
+                "- Risk: none",
+                "- Rollback: revert",
+                "",
+                "## Commit",
+                "",
+                "- Commit: `abc1234`",
+                "",
+            ]
+        )
+        return "\n".join(lines)
+
     def test_complete_delivery_passes(self):
         self.write_all()
         result = self.run_check()
@@ -1364,6 +1425,39 @@ tier: 1
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("missing or unfilled: command", result.stdout)
 
+    def test_tier1_risk_flag_without_review_warns(self):
+        self.write("tier1.md", self.tier1_doc(data="yes"))
+        normal = self.run_check("--tier", "1")
+        self.assertEqual(normal.returncode, 0, normal.stdout + normal.stderr)
+        self.assertIn("tier1.review", normal.stdout)
+        strict = self.run_check("--tier", "1", "--strict")
+        self.assertEqual(strict.returncode, 1, strict.stdout + strict.stderr)
+
+    def test_tier1_risk_flag_with_review_passes_strict(self):
+        review = (
+            "## Review\n\n"
+            "- Reviewer / model: `sonnet / s2`\n"
+            "- Findings: `none`\n"
+            "- Result: `pass`"
+        )
+        self.write("tier1.md", self.tier1_doc(data="yes", review=review))
+        result = self.run_check("--tier", "1", "--strict")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_tier1_no_risk_flags_passes_strict(self):
+        self.write("tier1.md", self.tier1_doc())
+        result = self.run_check("--tier", "1", "--strict")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_tier1_legacy_without_risk_flags_warns_under_strict(self):
+        self.write("tier1.md", self.tier1_doc(include_flags=False))
+        result = self.run_check("--tier", "1", "--strict")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("tier1.risk_flags", result.stdout)
+        status = self.run_check("--tier", "1", "--status")
+        self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
+        self.assertIn("risk ?", status.stdout)
+
     def git(self, *args):
         return run(["git", *args], self.root)
 
@@ -1519,6 +1613,59 @@ class TemplateContractTest(unittest.TestCase):
             self.assertIn("schema: 1", text, name)
             self.assertIn("artifact: %s" % artifact, text, name)
 
+    def run_tier1(self, *args):
+        return run(
+            [
+                PYTHON,
+                str(self.script),
+                "--dir",
+                str(self.work),
+                "--tier",
+                "1",
+                *args,
+            ],
+            self.root,
+        )
+
+    def test_raw_tier1_template_fails(self):
+        shutil.copyfile(ROOT / "templates" / "tier1.md", self.work / "tier1.md")
+        result = self.run_tier1()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("RESULT: FAIL", result.stdout)
+
+    def test_filled_tier1_template_passes(self):
+        tier1 = (ROOT / "templates" / "tier1.md").read_text(encoding="utf-8")
+        tier1 = re.sub(r"<[^<>]*>", "filled", tier1)
+        tier1 = tier1.replace("- Exit code: `filled`", "- Exit code: `0`")
+        tier1 = tier1.replace(
+            "- Cases / assertions: `filled`", "- Cases / assertions: `1 / 1`"
+        )
+        tier1 = tier1.replace(
+            "- Log path: `filled`",
+            "- Log path: `.claude/ai/logs/baseline-check.log`",
+        )
+        (self.work / "tier1.md").write_text(tier1, encoding="utf-8")
+        result = self.run_tier1()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+
+    def test_filled_tier1_template_with_risk_passes_strict(self):
+        tier1 = (ROOT / "templates" / "tier1.md").read_text(encoding="utf-8")
+        tier1 = tier1.replace("- data: `no`", "- data: `yes`")
+        tier1 = re.sub(r"<[^<>]*>", "filled", tier1)
+        tier1 = tier1.replace("- Exit code: `filled`", "- Exit code: `0`")
+        tier1 = tier1.replace(
+            "- Cases / assertions: `filled`", "- Cases / assertions: `1 / 1`"
+        )
+        tier1 = tier1.replace(
+            "- Log path: `filled`",
+            "- Log path: `.claude/ai/logs/baseline-check.log`",
+        )
+        (self.work / "tier1.md").write_text(tier1, encoding="utf-8")
+        result = self.run_tier1("--strict")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+
 
 class ProjectProfileTest(unittest.TestCase):
     def setUp(self):
@@ -1629,7 +1776,7 @@ class DoctorTest(unittest.TestCase):
         (self.work / "workflow.env").write_text(
             'BUILD_LIB_CMD="cmake --build build"\n', encoding="utf-8"
         )
-        (self.work / "VERSION").write_text("0.4.0\n", encoding="utf-8")
+        (self.work / "VERSION").write_text("0.5.0\n", encoding="utf-8")
         for name in self.REQUIRED:
             (self.work / name).write_text("", encoding="utf-8")
         self.script = ROOT / "scripts" / "doctor.py"
@@ -2213,6 +2360,16 @@ class DocsConsistencyTest(unittest.TestCase):
             "Reviewer agent / transcript",
         ):
             self.assertIn(token, text)
+
+    def test_tiering_separates_feature_and_task_risk(self):
+        skill = (ROOT / "skills" / "ai-feature-flow" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        contracts = (ROOT / "docs" / "CONTRACTS.md").read_text(encoding="utf-8")
+        for token in ("任务级风险标记", "Tier 1（风险标记）", "commit-sized"):
+            self.assertIn(token, skill)
+        for token in ("Task risk flags", "Tier 1 (risk flag)", "multi-session"):
+            self.assertIn(token, contracts)
 
     def test_flow_check_is_wired(self):
         feature = (ROOT / "skills" / "ai-feature-flow" / "SKILL.md").read_text(

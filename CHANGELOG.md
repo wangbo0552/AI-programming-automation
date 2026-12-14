@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## 0.5.0 - 2026-12-14
+
+### Changed
+
+- Tiering separates feature-level Tier from task-level risk flags. Tier 1 covers one-session, revertible changes, including cross-module additive wiring; `data`/`concurrency`/`contract`/`security` flags trigger a focused review without baseline/plan/ledger.
+- Tier 2 is reserved for irreversible changes, multi-session or unreviewable diffs, and whole-branch final review. "More than 4 tasks" is a multi-session warning, not a hard trigger.
+- `tier1.md` adds `## Risk flags` and `## Review`; `flow_check.py` warns when a flagged change lacks a review, fails under `--strict`, and shows the risk flags in `--status`.
+- `ai-risk-review` can review a Tier 1 risk-flagged diff without baseline/plan; `ai-verify` points to `--strict` for flagged Tier 1 delivery.
+- README, METHODOLOGY, CONTRACTS, REFERENCE and the CLAUDE snippet describe the two-level model.
+
+### Added
+
+- Eval cases: `tier1-cross-module`, `tier1-risk-review`, `tier2-contract`.
+
+### Tests
+
+- `FlowCheckTest` covers flagged-review warnings, strict failures and legacy `tier1.md`; `TemplateContractTest` fills the real `tier1.md` template.
+
 ## 0.4.0 - 2026-12-14
 
 ### Added

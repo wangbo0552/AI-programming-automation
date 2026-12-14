@@ -14,6 +14,9 @@ Modes:
   --tier 1          validate tier1.md only (small changes)
   --status          print a compact "where am I / what next" summary
 
+Tier 1 risk flags (data/concurrency/contract/security) require a filled
+## Review; a missing review is a warning, or a failure with --strict.
+
 Optional verification:
   --check-git       verify commit hashes in baseline.md and ledger.md exist
   --check-review    read the reviewer transcript and verify it used a different
@@ -45,6 +48,8 @@ UNFILLED_VALUES = {"", "-", "--", "—", "todo", "tbd", "pending", "..."}
 HEADER_FIRST_CELLS = {"#", "no", "id", "file", "path"}
 ACCEPTED_RE = re.compile(r"accepted by|risk acceptor|风险接受", re.IGNORECASE)
 NO_FINDINGS_RE = re.compile(r"未发现|no findings|no defect|none", re.IGNORECASE)
+TRUTHY_VALUES = {"yes", "true", "1", "y", "required"}
+RISK_FLAGS = ("data", "concurrency", "contract", "security")
 
 
 def _clean(value: str) -> str:
@@ -67,6 +72,10 @@ def _unfilled(value: str) -> bool:
 
 def _display(value: str) -> str:
     return "?" if _unfilled(value) else _clean(value)
+
+
+def _truthy(value: str) -> bool:
+    return _clean(value).lower() in TRUTHY_VALUES
 
 
 def _frontmatter(text: str) -> dict[str, str]:
@@ -984,6 +993,44 @@ class Checker:
                 "no risk / rollback note; acceptable only for trivial changes",
             )
 
+        risk_flags = _section(text, "Risk flags")
+        active_risks: list[str] = []
+        risk_value = "?"
+        if risk_flags is None:
+            self.warn(
+                "tier1.risk_flags",
+                "missing section: ## Risk flags (legacy tier1.md)",
+            )
+        else:
+            fields = _bullet_fields(risk_flags)
+            for key in RISK_FLAGS:
+                value = _clean(fields.get(key, ""))
+                if _unfilled(value):
+                    self.warn(
+                        "tier1.risk_flags.%s" % key,
+                        "missing or unfilled: %s risk flag" % key,
+                    )
+                elif _truthy(value):
+                    active_risks.append(key)
+            risk_value = ",".join(active_risks) or "none"
+            if active_risks:
+                review = _section(text, "Review")
+                if review is None or not _has_content(review):
+                    self.warn(
+                        "tier1.review",
+                        "risk flags %s require ## Review"
+                        % ", ".join(active_risks),
+                    )
+                else:
+                    review_fields = _bullet_fields(review)
+                    for key in ("reviewer / model", "findings", "result"):
+                        if _unfilled(review_fields.get(key, "")):
+                            self.warn(
+                                "tier1.review.%s" % _slug(key),
+                                "missing or unfilled: %s" % key,
+                            )
+        self.summary["tier1"]["risk"] = risk_value
+
         commit = _section(text, "Commit")
         commit_fields = _bullet_fields(commit) if commit is not None else {}
         commit_value = commit_fields.get("commit", "")
@@ -1008,8 +1055,12 @@ class Checker:
         if self.tier == 1:
             tier1 = self.summary.get("tier1", {})
             print(
-                "tier1: exit %s | commit %s"
-                % (tier1.get("exit", "?"), tier1.get("commit", "?"))
+                "tier1: exit %s | commit %s | risk %s"
+                % (
+                    tier1.get("exit", "?"),
+                    tier1.get("commit", "?"),
+                    tier1.get("risk", "?"),
+                )
             )
         else:
             baseline = self.summary.get("baseline", {})
