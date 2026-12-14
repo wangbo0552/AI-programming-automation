@@ -24,6 +24,10 @@ artifacts     baseline.md, plan.md, ledger.md, tier1.md,
 - A skill may keep on-demand references next to its `SKILL.md` (for example
   `skills/ai-debug/references/`); those files belong to that skill and never
   change artifact schemas or gate semantics.
+- Workflow skills (`ai-feature-flow`, `ai-test-flow`, `ai-verify`,
+  `ai-risk-review`) own phase order, gates and artifacts. Method skills
+  (`ai-brainstorm`, `ai-tdd`, `ai-debug`, `ai-subagent-dev`) own techniques
+  and return results; they do not define tiers, gates or artifact schemas.
 - Scripts do not import each other. They communicate through files, stdout
   and exit codes.
 - `init_workspace.sh` copies scripts into the target project; after that the
@@ -59,7 +63,8 @@ is a desktop settings smoke; migration cases live under `templates/data-migratio
 
 ## Why the directories are still flat
 
-The repository has one plugin, five skills and a dozen scripts. A
+The repository has one plugin, eight skills (four workflow and four method
+skills) and a dozen scripts. A
 `core/` + `adapters/` directory split would express the table above more
 strongly, but it would also churn every copy path, test and README. The current
 compromise is an explicit core/adapter table and a documented contract; revisit

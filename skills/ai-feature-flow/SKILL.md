@@ -9,7 +9,7 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；Wind
 
 - 新功能、功能移植/克隆、数据迁移、跨模块重构、涉及删除/并发/持久化的事务型修复：**先用本技能判定 Tier，再按级执行**；Tier 2 才走完整流程，Tier 0/1 不套完整仪式。
 - 单会话、可逆的小改动可以是 Tier 1，跨模块的纯新增接线也可以；不要因为“是新功能”就跳过判级。
-- 若环境提供 `superpowers:brainstorming`，只在产品决策不明确时使用；它的会话启动钩子可能先触发，但不能替代本流程的基线与门禁。
+- 产品决策不明确时调用 `ai-brainstorm` 澄清并采用其决策记录；能用代码或文档回答的不要问，brainstorm 不能替代本流程的基线与门禁。
 - 用户明确说“用 ai-feature-flow / 按工作流做”时，跳过 brainstorm，直接判定 Tier 并进入对应阶段。
 
 ## 先分级
@@ -87,7 +87,7 @@ Tier 1 的风险评审和 Tier 2 的 Phase 2 使用同一套标记：
 
 ### Phase 1 规格与计划
 
-- 只在产品决策不明确时 brainstorm；能用代码或文档回答的不要开会。
+- 产品决策不明确时调用 `ai-brainstorm` 澄清并采用其决策记录；能用代码或文档回答的不要开会。
 - 需要用户拍板的决策一次问清。
 - 计划必须包含：目标、范围/非目标、基线契约、模块边界、任务清单（每任务含测试与验证命令）、风险登记、手工验收清单。
 - 涉及行为、数据或 UI 的改动，计划必须带测试矩阵与预期失败路径（可引用 `templates/e2e/test-plan.md`）。
@@ -97,8 +97,8 @@ Tier 1 的风险评审和 Tier 2 的 Phase 2 使用同一套标记：
 
 ### Phase 2 实现
 
-- 默认内联；任务独立且多时才派子代理。
-- 每任务先写失败测试，再实现；定向测试通过才进入下一任务。
+- 默认内联；任务独立且多时使用 `ai-subagent-dev`（任务 brief → 实现子代理 → 独立任务评审 → 限定范围修复循环，仅返回报告与记录）。
+- 每任务按 `ai-tdd` 先写失败测试并确认失败原因，再最小实现；定向测试通过才进入下一任务。
 - 每 3~4 个任务批量评审；带 `data`/`concurrency`/`contract`/`security` 标记的任务单独评审（见「任务级风险标记」）。
 - 每轮批量评审固定四项检查：diff 面是否在白名单内、死代码、重复造轮、测试证据。
 - 每批跑一次与主分支的行为差异审计。
@@ -157,7 +157,10 @@ Tier 1 的风险评审和 Tier 2 的 Phase 2 使用同一套标记：
 - `templates/tier1.md`
 - `docs/CONTRACTS.md`
 - `skills/ai-test-flow/SKILL.md`
+- `skills/ai-brainstorm/SKILL.md`
+- `skills/ai-tdd/SKILL.md`
 - `skills/ai-debug/SKILL.md`
+- `skills/ai-subagent-dev/SKILL.md`
 - `skills/ai-verify/SKILL.md`
 - `skills/ai-risk-review/SKILL.md`
 - `scripts/preflight.py`

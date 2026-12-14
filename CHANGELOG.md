@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here.
 
+## 0.8.0 - 2026-12-14
+
+### Added
+
+- `ai-brainstorm` skill: clarifies unresolved product decisions (goals, non-goals, scope, priorities, compatibility and UX trade-offs), asks unresolved decisions in one batch with recommended defaults, and returns a decision record without writing artifacts or implementing.
+- `ai-tdd` skill: red-green-refactor workflow with a mandatory failing-test gate, Qt/QTest practices, GUI assertion-first fallback and `references/writing-good-tests.md`.
+- `ai-subagent-dev` skill: task-by-task execution with file-based task briefs, fresh implementer subagents (`ai-tdd`), independent task reviewers (spec compliance + code quality), a three-round scoped fix loop, ledger ownership in the main session, and a mandatory whole-branch `ai-risk-review` final review.
+- `ai-subagent-dev` prompt templates: `prompts/implementer.md`, `prompts/task-reviewer.md`, `prompts/re-review.md`.
+- Eval cases: `skill-routing/brainstorm`, `skill-routing/tdd`, `skill-routing/subagent-dev`.
+
+### Changed
+
+- `ai-feature-flow`: Phase 1 uses `ai-brainstorm`; Phase 2 uses `ai-tdd` per task and `ai-subagent-dev` for independent multi-task plans. Removed the last external plugin reference.
+- `ai-debug`: Phase 4 references `ai-tdd` for the failing-test procedure.
+- `templates/CLAUDE.snippet.md`, README, CONTRACTS, METHODOLOGY, ARCHITECTURE and INSTALL_TEST document the three new method skills and the workflow/method skill split.
+- Version 0.8.0. Brainstorming, TDD, debugging and subagent execution methods are inspired by Superpowers (MIT), rewritten for this plugin's contracts and Windows C++/Qt context. The plugin has no runtime dependency on external skill plugins.
+
+### Tests
+
+- `PluginManifestTest` expects eight skills, checks the new skill assets and prompts, verifies routing handoffs, and asserts that skills and the CLAUDE snippet contain no external plugin references.
+- `DocsConsistencyTest` includes the three new method skills in the description boundary check.
+
 ## 0.7.0 - 2026-12-14
 
 ### Added
