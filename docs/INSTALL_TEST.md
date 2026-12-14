@@ -45,10 +45,13 @@ python .claude/ai/preflight.py --config .claude/ai/preflight.json
 python .claude/ai/e2e_report.py --help
 python .claude/ai/db_snapshot.py --help
 python .claude/ai/package_verify.py --help
+python .claude/ai/flow_check.py --help
 ```
 
 `preflight.py` may report `FAIL` for placeholder paths; that is expected. It
 must not crash or report `missing config` when pointed at a real file.
+`flow_check.py --phase delivery` must report `FAIL` on unfilled skeletons;
+that is expected until `baseline.md`, `plan.md` and `ledger.md` are complete.
 
 ## 4. Trigger each skill
 
@@ -67,6 +70,8 @@ Confirm each skill loads and follows its checklist.
 | Four skills listed | | | |
 | `verify.sh` smoke | | | |
 | `preflight.py` / `e2e_report.py` / `db_snapshot.py` / `package_verify.py` help | | | |
+| `flow_check.py --help` and expected FAIL on empty skeletons | | | |
+| `flow_check.py --phase delivery` PASS on a complete Tier 2 workspace | | | |
 | `ai-feature-flow` trigger | | | |
 | `ai-test-flow` trigger | | | |
 | `ai-verify` trigger | | | |

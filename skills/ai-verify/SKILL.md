@@ -1,6 +1,6 @@
 ---
 name: ai-verify
-description: 在声称完成、修复或全绿之前，运行构建与测试并给出证据。Evidence-based verification: no command output, no claim of pass; use before completion, commits or merges.
+description: 在声称完成、修复或全绿之前，运行构建与测试并给出证据；不用于设计或执行 E2E 测试套件（用 ai-test-flow），也不替代整分支风险评审（用 ai-risk-review）。Evidence-based verification: no command output, no claim of pass; use before completion, commits or merges; not for designing or executing E2E suites (use ai-test-flow) or full-branch risk review (use ai-risk-review).
 ---
 
 # AI Verify
@@ -24,6 +24,16 @@ bash .claude/ai/verify.sh gui
 如果项目已有等价入口，直接使用项目命令，不要为了插件改构建体系。
 
 退出码：`0`=PASS，`1`=FAIL，`2`=配置/用法错误，`3`=SKIP（没有任何已配置步骤被执行）。空配置不会报告 PASS；确需空跑时显式加 `--allow-empty`。每次运行都会在 `.claude/ai/logs/summary-*.md` 留下命令、退出码与结果的汇总证据。
+
+## 交付门禁（Tier 2）
+
+Tier 2 除构建/测试外，交付前运行：
+
+```bash
+python .claude/ai/flow_check.py --phase delivery
+```
+
+它校验 `baseline.md`/`plan.md`/`ledger.md` 的基线字段、计划完成度、评审来源（实现者与评审者模型必须不同）与手工验收。`RESULT: FAIL` 时不得声称可交付。
 
 ## 证据报告
 
@@ -62,8 +72,9 @@ bash .claude/ai/verify.sh gui
 
 行为、数据迁移、分析流水线或权限测试使用 `ai-test-flow`：先预检，再执行，最后用 `.claude/ai/e2e_report.py` 生成报告（插件源仓库为 `scripts/e2e_report.py`）。
 
-- 退出码：`0`=PASS，`1`=FAIL，`2`=usage，`3`=BLOCKED（环境阻塞，无产品失败）或空用例 SKIP（`--allow-empty` 显式放行）。
-- 每个用例必须分类：`pass/fail`、`skip(expected)`、`blocked(environment)`。
+- 退出码：`0`=PASS，`1`=FAIL，`2`=usage，`3`=BLOCKED（环境阻塞，无产品失败）或 SKIP（空用例 / 全部用例 skip；`--allow-empty`、`--allow-all-skip` 显式放行）。
+- 每个用例必须分类：`pass/fail`、`skip(expected)`、`blocked(environment)`；未填时按 status 推导。
+- 全 skip 不是通过；只有至少一个 `pass` 的报告才可能是 PASS。
 - 崩溃按产品失败处理（除非专门测试崩溃恢复），附事件日志与转储。
 - UI 驱动失败时保留失败截图与 `-Report` JSON；预期弹窗用 `expect_dialog`，不要用固定 sleep。
 - 报告必须能追溯到 `evidence/` 下的截图、DB 快照、包哈希或事件日志。
@@ -83,6 +94,7 @@ bash .claude/ai/verify.sh gui
 - [ ] 已知红与新增失败已区分
 - [ ] 改动触及界面时 UI 冒烟已运行
 - [ ] 行为/E2E 测试已运行，或书面豁免并指定风险接受人
-- [ ] E2E 报告区分 `fail(product)` 与 `blocked(environment)`
+- [ ] E2E 报告区分 `fail(product)` 与 `blocked(environment)`，且不是全 skip
+- [ ] Tier 2 交付前 `flow_check.py --phase delivery` 已通过
 - [ ] 只格式化改动行
 - [ ] 手工验收已回填或有风险接受

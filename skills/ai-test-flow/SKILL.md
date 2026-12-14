@@ -1,6 +1,6 @@
 ---
 name: ai-test-flow
-description: 对已有功能、数据迁移、桌面 GUI、分析流水线或权限行为做系统化测试：定级、环境预检、沙箱、测试矩阵、执行、断言、证据、清理与回归。Systematic testing workflow for existing features, migrations, desktop GUI and data pipelines: tiering, preflight, sandbox, test matrix, execution, assertions, evidence and cleanup.
+description: 对已有功能、数据迁移、Windows C++/Qt 桌面 GUI、分析流水线或权限行为做系统化测试：定级、环境预检、沙箱、测试矩阵、执行、断言、证据、清理与回归；不用于实现或修改功能（用 ai-feature-flow），也不替代交付前的证据门禁（用 ai-verify）。Systematic testing workflow for existing features, migrations, Windows C++/Qt desktop GUI and data pipelines: tiering, preflight, sandbox, test matrix, execution, assertions, evidence and cleanup; not for implementing features (use ai-feature-flow) or replacing the delivery evidence gate (use ai-verify).
 ---
 
 # AI Test Flow
@@ -12,17 +12,19 @@ description: 对已有功能、数据迁移、桌面 GUI、分析流水线或权
 - 涉及数据迁移、删除、引用、导入发布、桌面 GUI、AI/分析流水线、权限与角色。
 - 与 `ai-feature-flow` 的分工：实现用 `ai-feature-flow`，验证行为用本技能；实现流程的 Phase 5 引用本技能。
 
-Tier 0/1 的小改动不必套完整流程；按下面分级决定仪式。
+小改动不必套完整流程；按下面分级决定仪式。
 
 ## 先分级
 
 | 级别 | 判定 | 流程 |
 |---|---|---|
-| T0 | 冒烟：启动、登录、主页面、关键控件 | 预检 + 单页 smoke + 截图 |
-| T1 | 定向：单模块、单 fixture、happy path + 1 个失败路径 | 预检 + 沙箱 + 用例执行 + 报告 |
-| T2 | 完整 E2E：多模块、真实数据、往返、失败/恢复、破坏性操作 | 全流程 + 独立评审 + 回归基线 |
+| L0 | 冒烟：启动、登录、主页面、关键控件 | 预检 + 单页 smoke + 截图 |
+| L1 | 定向：单模块、单 fixture、happy path + 1 个失败路径 | 预检 + 沙箱 + 用例执行 + 报告 |
+| L2 | 完整 E2E：多模块、真实数据、往返、失败/恢复、破坏性操作 | 全流程 + 独立评审 + 回归基线 |
 
-拿不准按 T2；T0/T1 不要写完整测试报告，但必须留证据。
+拿不准按 L2；L0/L1 不要写完整测试报告，但必须留证据。
+
+测试层级用 `L0/L1/L2`，不要与 `ai-feature-flow` 的 `Tier 0/1/2` 混用：后者衡量改动风险，前者衡量测试深度。
 
 ## 流程与门禁
 
@@ -139,11 +141,13 @@ launch/reset → navigate → act → read_state → assert → evidence → cle
 python .claude/ai/e2e_report.py --results cases.json --out-dir .claude/ai/test-runs/<run> --evidence-dir evidence
 ```
 
-退出码：`0 PASS`、`1 FAIL`、`2 usage`、`3 BLOCKED(env)`；空用例默认报告 `SKIP`（退出 3），确需空跑时加 `--allow-empty`。报告必须区分：
+退出码：`0 PASS`、`1 FAIL`、`2 usage`、`3 BLOCKED(env)` 或 `SKIP`。空用例默认 `SKIP`（退出 3），全部用例 skip 也默认 `SKIP`；确需空跑时加 `--allow-empty`，确需接受全 skip 时加 `--allow-all-skip`。报告必须区分：
 
 - `FAIL(product)`：产品缺陷；
 - `BLOCKED(environment)`：环境/权限/模型/算力问题；
 - `SKIP(expected)`：预期拦截或已知限制。
+
+未显式填写 `classification` 时按 status 推导：`blocked → environment`、`skip → expected`、`pass/fail → product`。不要把所有跳过都当成通过。
 
 与基线报告对比，只列新增失败；已知红与 flaky 单独登记。测试度量（预检阻塞率、预期失败覆盖率、清理成功率、UAC/提权次数）写入账本。
 
@@ -159,6 +163,7 @@ python .claude/ai/e2e_report.py --results cases.json --out-dir .claude/ai/test-r
 - 先预检，再执行；预检失败不得开始测试。
 - 预期失败是收益最高的用例，必须显式声明。
 - 崩溃是产品失败（除非专门测试崩溃恢复），必须留证据。
+- 全 skip 不是通过；只有至少一个用例 `pass`，报告才可能是 PASS。
 - 没有落盘的证据，等同于没有测试。
 - 不把项目专属的选择器/路径/数据写入公开插件；它们留在项目仓库的测试适配器里。
 - 工件走文件：计划、用例、预检、报告、日志、截图都在 run 目录。

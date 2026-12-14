@@ -20,11 +20,13 @@ ai-risk-review (终审时检查测试覆盖与执行安全)
 
 | 级别 | 判定 | 产物 |
 |---|---|---|
-| T0 | 冒烟：启动、登录、主页面、关键控件 | 截图 + smoke 结果 |
-| T1 | 定向：单模块、单 fixture、happy + 1 个失败路径 | 用例结果 + 证据 |
-| T2 | 完整 E2E：多模块、真实数据、往返、失败/恢复 | 计划 + 预检 + 报告 + 清理记录 |
+| L0 | 冒烟：启动、登录、主页面、关键控件 | 截图 + smoke 结果 |
+| L1 | 定向：单模块、单 fixture、happy + 1 个失败路径 | 用例结果 + 证据 |
+| L2 | 完整 E2E：多模块、真实数据、往返、失败/恢复 | 计划 + 预检 + 报告 + 清理记录 |
 
-拿不准按 T2；不要给 T0 写完整报告，但必须留证据。
+拿不准按 L2；不要给 L0 写完整报告，但必须留证据。
+
+测试层级 `L0/L1/L2` 衡量测试深度，`ai-feature-flow` 的 `Tier 0/1/2` 衡量改动风险；两套刻度不要混用。
 
 ## 2. 阶段与门禁
 
@@ -131,10 +133,12 @@ Qt/UIA 注意事项：
 python .claude/ai/e2e_report.py --results cases.json --out-dir <run> --evidence-dir evidence
 ```
 
-- `0 PASS`：没有 fail/blocked，且至少有一个用例
+- `0 PASS`：没有 fail/blocked，且至少有一个用例 `pass`
 - `1 FAIL`：至少一个 `fail`
 - `2 usage`：参数/格式错误
-- `3 BLOCKED`：没有 fail，但有 `blocked(environment)`；空用例也是 `SKIP`（退出 3），确需空跑时加 `--allow-empty`
+- `3 BLOCKED`：没有 fail，但有 `blocked(environment)`；空用例或全部用例 `skip` 也是 `SKIP`（退出 3），确需空跑时加 `--allow-empty`，确需接受全 skip 时加 `--allow-all-skip`
+
+未显式填写 `classification` 时按 status 推导：`blocked → environment`、`skip → expected`、`pass/fail → product`。全 skip 不是通过；只有至少一个 `pass` 的报告才可能是 PASS。
 
 `report.md` 给人看，`report.json` 给 CI 和度量用。报告必须能追溯到证据路径。
 

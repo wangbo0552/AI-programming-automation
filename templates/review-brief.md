@@ -40,6 +40,12 @@ Cover at most the changed files plus their direct callers (≤20 files) and
 report at most 15 findings. List what is still uncovered, then stop. Do not
 expand reading indefinitely.
 
+## Provenance
+
+Record the reviewer model and session in the ledger's `## Review provenance`
+section. `flow_check.py --phase delivery` rejects a missing reviewer or the
+same model as the implementer.
+
 ## Output
 
 One line per finding:

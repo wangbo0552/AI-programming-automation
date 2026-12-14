@@ -3,6 +3,9 @@
 Keep this file under `<repo>/.claude/ai/baseline.md`. It is the Phase 0 output:
 do not start design sign-off or implementation without it.
 
+`flow_check.py --phase delivery` reads the `## Baseline verification` labels
+and the contract/whitelist bullets; keep those labels when filling the file.
+
 ## Repository state
 
 - Base ref / commit: `<origin/main @ sha>`

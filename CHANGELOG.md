@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.0 - 2026-12-14
+
+### Added
+
+- `scripts/flow_check.py`: Tier 2 delivery gate for `baseline.md`, `plan.md` and `ledger.md` (baseline fields, closed tasks and manual acceptance, independent review provenance, verified findings); supports `--phase plan|delivery`, `--json-out` and `--strict`.
+- `e2e_report.py --allow-all-skip`: explicit acceptance of a run with zero passed cases.
+- `init_workspace.sh` copies `flow_check.py`; install checklist covers its expected FAIL on empty skeletons.
+
+### Changed
+
+- Test levels are now `L0/L1/L2` (smoke/targeted/full E2E), separated from the feature `Tier 0/1/2`; README, skills, METHODOLOGY, TESTING and templates updated.
+- Skill descriptions declare boundaries: `ai-feature-flow` (not testing/evidence), `ai-test-flow` (not implementation/delivery gate), `ai-verify` (not E2E design/risk review), `ai-risk-review` (not routine verification/fixes).
+- README and METHODOLOGY state the default scope is Windows C++/Qt desktop apps; data migration is an optional scenario.
+- `flow_check.py --phase delivery` is wired into `ai-feature-flow` Phase 5, `ai-verify`, the CLAUDE snippet, METHODOLOGY and the install checklist.
+
+### Fixed
+
+- `e2e_report.py`: a run with zero passed cases now reports `SKIP` (exit 3) instead of `PASS`; `--allow-all-skip` is required to accept it.
+- `e2e_report.py`: `classification` defaults now follow the status (`blocked -> environment`, `skip -> expected`, `pass/fail -> product`), and JSON records `classification_source`.
+- JSON and Markdown readers accept a UTF-8 BOM, matching PowerShell 5.1 output on Windows.
+
 ## 0.2.0 - 2026-12-11
 
 ### Added

@@ -6,6 +6,8 @@
 
 > 本仓库是公开的通用版本，刻意不包含任何具体项目的代码、文档、路径、凭据、内网地址或业务数据。项目专属适配请留在项目自己的仓库里。
 
+默认适配 Windows C++/Qt 桌面应用，也可用于其他跨模块项目；数据迁移只是其中一个可选的测试场景，不是使用前提。
+
 ## 这是什么
 
 `ai-workflow` 是一个 Claude Code 插件，包含：
@@ -63,7 +65,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
    配置好命令后应得到 `RESULT: PASS`；尚未配置任何步骤时会得到 `RESULT: SKIP`（退出码 3），不会被误报为通过。
 
-5. 先拿一个 Tier 1 任务试点，再用一个 Tier 2 任务验证整套门禁。
+5. 先拿一个 Tier 1 任务试点，再用一个 Tier 2 任务验证整套门禁；Tier 2 交付前运行 `python .claude/ai/flow_check.py --phase delivery`。
 
 ## 技能
 
@@ -73,7 +75,8 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 - Tier 0：问答/查代码/单行修改，直接做；
 - Tier 1：≤4 任务、单模块、无删除/并发/持久化，内联 + 定向验证；
-- Tier 2：跨模块、>4 任务、删除/恢复/锁/事务，走完整流程。
+- Tier 2：跨模块、>4 任务、删除/恢复/锁/事务，走完整流程；
+- Tier 2 交付前运行 `flow_check.py --phase delivery`，计划、账本、评审来源或手工验收未闭合时阻断交付。
 
 触发示例：`用 ai-feature-flow 做这个跨模块功能`、`把参考项目的这个功能移植过来`、`实现这个新功能`。
 
@@ -81,7 +84,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 对已有功能、数据迁移、桌面 GUI、分析流水线或权限行为做系统化测试。
 
-- T0/T1/T2 分级：冒烟、定向、完整 E2E；
+- L0/L1/L2 分级：冒烟、定向、完整 E2E（与 feature 的 Tier 0/1/2 是两套刻度）；
 - 阶段门禁：计划 → 环境预检 → 沙箱 → 执行 → 断言/证据 → 清理 → 报告；
 - 默认沙箱：复制数据库/存储，不直接操作生产数据；
 - 区分 `fail(product)`、`blocked(environment)`、`skip(expected)`；崩溃按产品失败处理；
@@ -97,6 +100,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - 没有运行输出，不得说“通过”；
 - 报告必须含命令、退出码、用例数/断言数；
 - 已知红与新增失败分开处理；
+- Tier 2 交付前用 `flow_check.py --phase delivery` 校验计划、账本、评审来源与手工验收，FAIL 不得交付；
 - 改动触及界面渲染时补 UI 冒烟；Windows 原生客户端可从 `templates/ui-smoke/` 起步。
 
 触发示例：`按 ai-verify 验证一下`。
@@ -120,9 +124,10 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 | `scripts/init_workspace.sh` | 一次性初始化项目工作台：复制脚本、生成 `workflow.env`、写入本地 git 排除；`--with-skeletons` 同时生成 `baseline.md`/`plan.md`/`ledger.md` |
 | `scripts/verify.sh` | 配置驱动的构建/测试运行器，从仓库根执行并输出统一证据与退出码（0 PASS / 1 FAIL / 2 配置错误 / 3 SKIP） |
 | `scripts/preflight.py` | 测试环境预检：文件/磁盘/写权限/SQLite 写探针/构建新鲜度/进程/端口/命令/环境变量/提权级别 |
-| `scripts/e2e_report.py` | 合并用例结果与证据为 `report.md`/`report.json`，区分产品失败、预期跳过与环境阻塞 |
+| `scripts/e2e_report.py` | 合并用例结果与证据为 `report.md`/`report.json`，区分产品失败、预期跳过与环境阻塞；全 skip 默认 `SKIP`，不冒充 PASS |
 | `scripts/db_snapshot.py` | SQLite 快照与 diff（行数、摘要、可选全行增删） |
 | `scripts/package_verify.py` | 文件包的 SHA-256 清单生成与校验 |
+| `scripts/flow_check.py` | 交付门禁：校验 `baseline.md`/`plan.md`/`ledger.md` 的基线字段、计划完成度、评审独立性与手工验收 |
 | `scripts/check.sh` | 本地与 CI 共用的单一检查入口 |
 | `scripts/behavior_diff.py` | 与主分支的差异审计：公共 API、测试、文档、大改动、共享文件 |
 | `scripts/format_changed.py` | 只格式化 git 改动行（含暂存区与 `--base` 分支差异），避免全仓重排 |
@@ -213,6 +218,7 @@ GUI_SMOKE_CMD=""
 │   ├── e2e_report.py
 │   ├── db_snapshot.py
 │   ├── package_verify.py
+│   ├── flow_check.py
 │   ├── behavior_diff.py
 │   ├── format_changed.py
 │   └── session_metrics.py
@@ -259,8 +265,8 @@ CI 在 push 与 PR 时运行同一入口（Ubuntu Python 3.10/3.12 矩阵 + Wind
 发布版本：
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 ## 安全与脱敏

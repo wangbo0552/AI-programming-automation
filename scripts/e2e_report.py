@@ -4,8 +4,12 @@
 Results format (JSON): either a list of cases or {"title": ..., "cases": [...]}.
 Each case: id, status (pass|fail|skip|blocked), optional layer, expected,
 actual, classification (product|environment|expected), evidence, notes.
+When classification is omitted it is derived from the status: blocked ->
+environment, skip -> expected, pass/fail -> product.
 
-Exit codes: 0 PASS, 1 FAIL, 2 usage, 3 BLOCKED (no failures, but blocked cases).
+Exit codes: 0 PASS, 1 FAIL, 2 usage, 3 BLOCKED (no failures, but blocked
+cases) or SKIP (no cases, or no case passed). A run where every case was
+skipped is not a pass unless --allow-all-skip is given.
 """
 
 from __future__ import annotations
@@ -23,6 +27,12 @@ EXIT_BLOCKED = 3
 EXIT_SKIP = 3
 
 STATUSES = {"pass", "fail", "skip", "blocked"}
+DEFAULT_CLASSIFICATIONS = {
+    "pass": "product",
+    "fail": "product",
+    "skip": "expected",
+    "blocked": "environment",
+}
 
 
 def _normalize(results: dict | list) -> tuple[str, list[dict]]:
@@ -46,12 +56,17 @@ def _normalize_case(case: dict, index: int) -> dict:
     evidence = case.get("evidence", []) or []
     if isinstance(evidence, str):
         evidence = [evidence]
+    explicit_classification = str(case.get("classification", "") or "").strip().lower()
+    classification = explicit_classification or DEFAULT_CLASSIFICATIONS[status]
     return {
         "id": case_id,
         "title": str(case.get("title", "")),
         "layer": str(case.get("layer", "")),
         "status": status,
-        "classification": str(case.get("classification", "product")),
+        "classification": classification,
+        "classification_source": (
+            "explicit" if explicit_classification else "default"
+        ),
         "expected": str(case.get("expected", "")),
         "actual": str(case.get("actual", "")),
         "evidence": [str(item) for item in evidence],
@@ -86,6 +101,7 @@ def _write_markdown(
     cases: list[dict],
     totals: dict,
     evidence: list[dict],
+    warnings: list[str],
 ) -> None:
     lines = [
         "# Test report - %s" % title,
@@ -94,12 +110,18 @@ def _write_markdown(
         "- source: `%s`" % source,
         "- totals: %(total)d total, %(pass)d pass, %(fail)d fail, "
         "%(skip)d skip, %(blocked)d blocked" % totals,
-        "",
-        "## Cases",
-        "",
-        "| id | layer | status | classification | expected | actual | evidence |",
-        "|---|---|---|---|---|---|---|",
     ]
+    for warning in warnings:
+        lines.append("- warning: %s" % warning)
+    lines.extend(
+        [
+            "",
+            "## Cases",
+            "",
+            "| id | layer | status | classification | expected | actual | evidence |",
+            "|---|---|---|---|---|---|---|",
+        ]
+    )
     for case in cases:
         evidence_text = ", ".join("`%s`" % item for item in case["evidence"])
         lines.append(
@@ -160,6 +182,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="treat an empty case list as PASS instead of SKIP",
     )
+    parser.add_argument(
+        "--allow-all-skip",
+        action="store_true",
+        help="treat a run with zero passed cases as PASS instead of SKIP",
+    )
     args = parser.parse_args(argv)
 
     results_path = Path(args.results)
@@ -167,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
         print("missing results: %s" % results_path, file=sys.stderr)
         return EXIT_USAGE
     try:
-        raw = json.loads(results_path.read_text(encoding="utf-8"))
+        raw = json.loads(results_path.read_text(encoding="utf-8-sig"))
         inferred_title, raw_cases = _normalize(raw)
         cases = [
             _normalize_case(case, index) for index, case in enumerate(raw_cases)
@@ -181,10 +208,12 @@ def main(argv: list[str] | None = None) -> int:
     for case in cases:
         totals[case["status"]] += 1
 
+    warnings = []
     if totals["total"] == 0:
         if args.allow_empty:
             status = "PASS"
             exit_code = EXIT_PASS
+            warnings.append("no cases; --allow-empty was given")
         else:
             status = "SKIP"
             exit_code = EXIT_SKIP
@@ -194,6 +223,18 @@ def main(argv: list[str] | None = None) -> int:
     elif totals["blocked"]:
         status = "BLOCKED"
         exit_code = EXIT_BLOCKED
+    elif totals["pass"] == 0:
+        if args.allow_all_skip:
+            status = "PASS"
+            exit_code = EXIT_PASS
+            warnings.append("no case passed; --allow-all-skip was given")
+        else:
+            status = "SKIP"
+            exit_code = EXIT_SKIP
+            warnings.append(
+                "no case passed (%d skipped); result is SKIP, "
+                "pass --allow-all-skip to accept" % totals["skip"]
+            )
     else:
         status = "PASS"
         exit_code = EXIT_PASS
@@ -208,6 +249,7 @@ def main(argv: list[str] | None = None) -> int:
         cases,
         totals,
         evidence,
+        warnings,
     )
     payload = {
         "title": title,
@@ -215,6 +257,7 @@ def main(argv: list[str] | None = None) -> int:
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "source": str(results_path),
         "totals": totals,
+        "warnings": warnings,
         "cases": cases,
         "evidence": evidence,
     }
@@ -226,6 +269,8 @@ def main(argv: list[str] | None = None) -> int:
         "cases: %(total)d | pass: %(pass)d | fail: %(fail)d | "
         "skip: %(skip)d | blocked: %(blocked)d" % totals
     )
+    for warning in warnings:
+        print("warning: %s" % warning)
     print("report: %s" % (out_dir / "report.md"))
     print("RESULT: %s" % status)
     return exit_code

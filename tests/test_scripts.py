@@ -444,6 +444,7 @@ class InitWorkspaceTest(unittest.TestCase):
             "e2e_report.py",
             "db_snapshot.py",
             "package_verify.py",
+            "flow_check.py",
             "workflow.env",
         ):
             self.assertTrue((work / name).is_file(), name)
@@ -728,6 +729,77 @@ class E2EReportTest(unittest.TestCase):
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertIn("RESULT: BLOCKED", result.stdout)
 
+    def test_default_classification_follows_status(self):
+        results = self.write_results(
+            [
+                {"id": "skip", "status": "skip"},
+                {"id": "blocked", "status": "blocked"},
+            ]
+        )
+        out = self.root / "out"
+        result = self.run_report(results, out)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        data = json.loads((out / "report.json").read_text(encoding="utf-8"))
+        by_id = {case["id"]: case for case in data["cases"]}
+        self.assertEqual(by_id["skip"]["classification"], "expected")
+        self.assertEqual(by_id["blocked"]["classification"], "environment")
+        self.assertEqual(by_id["skip"]["classification_source"], "default")
+        report = (out / "report.md").read_text(encoding="utf-8")
+        self.assertNotIn("BLOCKED | product", report)
+
+    def test_explicit_classification_is_kept(self):
+        results = self.write_results(
+            [{"id": "a", "status": "pass", "classification": "custom"}]
+        )
+        out = self.root / "out"
+        result = self.run_report(results, out)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads((out / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["cases"][0]["classification"], "custom")
+        self.assertEqual(data["cases"][0]["classification_source"], "explicit")
+
+    def test_all_skip_is_skip(self):
+        results = self.write_results(
+            [{"id": "a", "status": "skip", "expected": "blocked"}]
+        )
+        out = self.root / "out"
+        result = self.run_report(results, out)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("RESULT: SKIP", result.stdout)
+        self.assertIn("no case passed", result.stdout)
+
+    def test_allow_all_skip_passes(self):
+        results = self.write_results([{"id": "a", "status": "skip"}])
+        out = self.root / "out"
+        result = run(
+            [
+                PYTHON,
+                str(self.script),
+                "--results",
+                str(results),
+                "--out-dir",
+                str(out),
+                "--allow-all-skip",
+            ],
+            self.root,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+        data = json.loads((out / "report.json").read_text(encoding="utf-8"))
+        self.assertTrue(data["warnings"])
+
+    def test_mixed_pass_and_skip_passes(self):
+        results = self.write_results(
+            [
+                {"id": "a", "status": "pass"},
+                {"id": "b", "status": "skip"},
+            ]
+        )
+        out = self.root / "out"
+        result = self.run_report(results, out)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+
     def test_empty_results_skip(self):
         results = self.write_results([])
         out = self.root / "out"
@@ -753,9 +825,307 @@ class E2EReportTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("RESULT: PASS", result.stdout)
 
+    def test_utf8_bom_results_are_accepted(self):
+        path = self.root / "cases-bom.json"
+        path.write_text(
+            json.dumps({"cases": [{"id": "a", "status": "pass"}]}),
+            encoding="utf-8-sig",
+        )
+        out = self.root / "out"
+        result = self.run_report(path, out)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+
     def test_usage_exit_2(self):
         result = run([PYTHON, str(self.script)], self.root)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+
+class FlowCheckTest(unittest.TestCase):
+    BASELINE = """# Baseline - test
+
+## Baseline verification
+
+- Command: `bash scripts/check.sh`
+- Exit code: `0`
+- Cases / assertions: `24 / 0`
+- Known red: `none`
+- Flaky: `none`
+- Log path: `.claude/ai/logs/baseline-check.log`
+
+## Behavior contract (must not change)
+
+- Public API: `none`
+- Directory layout: `none`
+- Error codes: `none`
+- Deletion / recovery semantics: `none`
+- Message language: `Chinese`
+
+## Module boundary whitelist
+
+- Existing modules allowed to change: `src/main.cpp` - `entry wiring`
+- New files: `src/feature.cpp` - `new feature`
+
+## Real-data probes (read-only)
+
+- Configuration authority: `config/app.json`
+- Probes run: `naming, permissions`
+- Findings: `none`
+"""
+
+    PLAN = """# Plan - test
+
+## Goal
+
+Ship a small feature.
+
+## Scope / non-goals
+
+- In scope: `src/feature.cpp`
+- Non-goals: `no API change`
+
+## Frozen interfaces
+
+- Public API: `none`
+- Error codes: `none`
+- State machine / lifecycle: `none`
+
+## Tasks
+
+| # | Task | Test / verification command | Status |
+|---|---|---|---|
+| 1 | Add feature | `bash scripts/check.sh` | done |
+| 2 | Add regression test | `python -m unittest` | done |
+
+## Risks
+
+| Risk | Trigger | Mitigation |
+|---|---|---|
+| build break | `new file` | `check.sh` |
+
+## Manual acceptance
+
+- [x] feature appears in the UI
+- [x] cancel path leaves no orphan
+"""
+
+    LEDGER = """# Ledger - test
+
+## Tasks
+
+| # | Task | Commit | Evidence | Status |
+|---|---|---|---|---|
+| 1 | Add feature | `abc1234` | `check.sh PASS` | done |
+| 2 | Add test | `abc1234` | `unittest OK` | done |
+
+## Review provenance
+
+- Implementer model / session: `deepseek-flash / session-a`
+- Reviewer model / session: `sonnet / session-b`
+- Review date: `2026-12-14`
+- Review input: `branch diff + baseline.md + plan.md`
+
+## Review findings
+
+| # | Finding | Severity | Verified | Disposition |
+|---|---|---|---|---|
+| 1 | `src/feature.cpp:10` null check | Important | WinForms self-test | fixed |
+
+## Deviations
+
+| File | Change | Reason | Approved by |
+|---|---|---|---|
+| — | — | — | — |
+
+## Metrics (Phase 6)
+
+- Builds per task: `1 / 2`
+- Review findings per 1k changed lines: `1 / 0.2`
+- Post-completion fix ratio: `0.2`
+- Manual acceptance closure: `2 / 2`
+- Token/cost note: `tokens only`
+"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.work = self.root / ".claude" / "ai"
+        self.work.mkdir(parents=True)
+        logs = self.work / "logs"
+        logs.mkdir()
+        (logs / "baseline-check.log").write_text("PASS\n", encoding="utf-8")
+        self.script = ROOT / "scripts" / "flow_check.py"
+
+    def write(self, name, text):
+        (self.work / name).write_text(text, encoding="utf-8")
+
+    def write_all(self):
+        self.write("baseline.md", self.BASELINE)
+        self.write("plan.md", self.PLAN)
+        self.write("ledger.md", self.LEDGER)
+
+    def run_check(self, *args):
+        return run(
+            [PYTHON, str(self.script), "--dir", str(self.work), *args],
+            self.root,
+        )
+
+    def test_complete_delivery_passes(self):
+        self.write_all()
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+
+    def test_json_out(self):
+        self.write_all()
+        out = self.root / "flow.json"
+        result = self.run_check("--json-out", str(out))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(data["status"], "PASS")
+        self.assertTrue(data["checks"])
+
+    def test_missing_ledger_fails_delivery(self):
+        self.write("baseline.md", self.BASELINE)
+        self.write("plan.md", self.PLAN)
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("missing artifact", result.stdout)
+
+    def test_open_task_fails_delivery_but_passes_plan(self):
+        self.write_all()
+        self.write(
+            "plan.md",
+            self.PLAN.replace(
+                "| 2 | Add regression test | `python -m unittest` | done |",
+                "| 2 | Add regression test | `python -m unittest` | todo |",
+            ),
+        )
+        delivery = self.run_check()
+        self.assertEqual(delivery.returncode, 1, delivery.stdout + delivery.stderr)
+        self.assertIn("not done", delivery.stdout)
+        planning = self.run_check("--phase", "plan")
+        self.assertEqual(planning.returncode, 0, planning.stdout + planning.stderr)
+
+    def test_open_acceptance_fails_delivery(self):
+        self.write_all()
+        self.write(
+            "plan.md",
+            self.PLAN.replace(
+                "- [x] cancel path leaves no orphan",
+                "- [ ] cancel path leaves no orphan",
+            ),
+        )
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("acceptance item", result.stdout)
+
+    def test_accepted_risk_closes_acceptance(self):
+        self.write_all()
+        self.write(
+            "plan.md",
+            self.PLAN.replace(
+                "- [x] cancel path leaves no orphan",
+                "- [ ] cancel path leaves no orphan - risk accepted by QA",
+            ),
+        )
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_same_reviewer_model_fails(self):
+        self.write_all()
+        self.write(
+            "ledger.md",
+            self.LEDGER.replace(
+                "`sonnet / session-b`",
+                "`deepseek-flash / session-b`",
+            ),
+        )
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("same model", result.stdout)
+
+    def test_pending_reviewer_fails(self):
+        self.write_all()
+        self.write(
+            "ledger.md",
+            self.LEDGER.replace(
+                "`sonnet / session-b`",
+                "`sonnet / pending result`",
+            ),
+        )
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("pending", result.stdout)
+
+    def test_unverified_finding_fails(self):
+        self.write_all()
+        self.write(
+            "ledger.md",
+            self.LEDGER.replace(
+                "| Important | WinForms self-test | fixed |",
+                "| Important | no | fixed |",
+            ),
+        )
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("not verified", result.stdout)
+
+    def test_placeholders_fail(self):
+        self.write_all()
+        self.write(
+            "baseline.md",
+            self.BASELINE.replace(
+                "`bash scripts/check.sh`",
+                "`<build/test command>`",
+            ),
+        )
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("missing or unfilled: command", result.stdout)
+
+    def test_unfilled_metrics_warn_only(self):
+        self.write_all()
+        self.write(
+            "ledger.md",
+            self.LEDGER.replace("## Metrics (Phase 6)", "## Metrics"),
+        )
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[WARN] ledger.metrics", result.stdout)
+
+    def test_strict_turns_warning_into_failure(self):
+        self.write_all()
+        self.write(
+            "ledger.md",
+            self.LEDGER.replace("## Metrics (Phase 6)", "## Metrics"),
+        )
+        normal = self.run_check()
+        self.assertEqual(normal.returncode, 0, normal.stdout + normal.stderr)
+        strict = self.run_check("--strict")
+        self.assertEqual(strict.returncode, 1, strict.stdout + strict.stderr)
+        self.assertIn("RESULT: FAIL", strict.stdout)
+
+    def test_legacy_baseline_labels_are_accepted(self):
+        self.write_all()
+        self.write(
+            "baseline.md",
+            self.BASELINE.replace(
+                "- Cases / assertions: `24 / 0`",
+                "- Tests: `24` cases, `0` failures",
+            )
+            .replace(
+                "- Log path: `.claude/ai/logs/baseline-check.log`",
+                "- Log: `.claude/ai/logs/baseline-check.log`",
+            )
+            .replace(
+                "- Exit code: `0`",
+                "- Exit code: `0` (`RESULT: PASS`)",
+            ),
+        )
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class DbSnapshotTest(unittest.TestCase):

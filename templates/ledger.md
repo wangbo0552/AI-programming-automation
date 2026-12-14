@@ -3,6 +3,11 @@
 Keep this file under `<repo>/.claude/ai/ledger.md`. It is the only recovery
 source after a session restart or compaction.
 
+`flow_check.py --phase delivery` reads `## Review provenance` and
+`## Review findings`; keep the bullet labels and table columns. The
+implementer and reviewer models must differ, and every finding must be
+verified before delivery.
+
 ## Tasks
 
 | # | Task | Commit | Evidence | Status |

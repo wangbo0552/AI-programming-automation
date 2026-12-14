@@ -199,7 +199,7 @@ def analyze(path: str) -> dict | None:
         "tokens": collections.Counter(),
     }
     try:
-        handle = open(path, encoding="utf-8", errors="replace")
+        handle = open(path, encoding="utf-8-sig", errors="replace")
     except OSError:
         return None
     for line in handle:

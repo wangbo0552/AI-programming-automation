@@ -1,6 +1,6 @@
 ---
 name: ai-risk-review
-description: 整分支或高风险改动终审清单。Risk review for merges and data deletion, crash recovery, concurrency, transactions and path safety; findings need file:line and failure scenarios.
+description: 整分支或高风险改动终审清单，覆盖数据删除、崩溃恢复、并发、事务与路径安全；发现必须带 file:line 与失败场景；不用于日常构建/测试验证（用 ai-verify）或实现修复。Risk review for merges and data deletion, crash recovery, concurrency, transactions and path safety; findings need file:line and failure scenarios; not for routine verification (use ai-verify) or implementing fixes.
 ---
 
 # AI Risk Review
@@ -10,6 +10,7 @@ description: 整分支或高风险改动终审清单。Risk review for merges an
 - 独立上下文 + 与实现不同的模型。当前实现会话不能自评。
 - 输入是整分支 diff + 基线行为契约，不是实现者自述。
 - 每条发现先验证再修。
+- 把实现者与评审者的模型/会话写入账本；`flow_check.py --phase delivery` 会校验两者不同。
 
 ## 评审范围与预算
 
