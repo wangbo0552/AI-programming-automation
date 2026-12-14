@@ -1,6 +1,6 @@
 # Skill routing evals
 
-These cases check that the four skills load for the right requests and that a
+These cases check that the five skills load for the right requests and that a
 trivial request is not pushed through the full Tier 2 flow. They do not
 exercise the scripts; script behavior is covered by `tests/test_scripts.py`.
 
@@ -9,6 +9,7 @@ Each case is a `prompt.md` plus `graders/criteria.md`:
 | Case | Expected routing |
 |---|---|
 | `skill-routing/feature-flow` | `ai-feature-flow`, Tier 2 planning |
+| `skill-routing/debug` | `ai-debug`, root cause before fix |
 | `skill-routing/test-flow` | `ai-test-flow`, L1 test plan |
 | `skill-routing/verify` | `ai-verify`, evidence before claims |
 | `skill-routing/risk-review` | `ai-risk-review`, independent review rules |

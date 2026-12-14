@@ -28,7 +28,7 @@ flowchart TB
     subgraph M[方法层]
         M1["计划"]
         M2["测试先行"]
-        M3["系统化调试"]
+        M3["系统化调试（ai-debug）"]
         M4["独立评审"]
     end
     subgraph E[执行层]
@@ -122,6 +122,17 @@ flowchart LR
 - 默认沙箱；就地测试必须有备份、恢复命令、风险接受人和清理步骤。
 - 详见 `docs/TESTING.md`。
 
+### 4.2 调试流程（ai-debug）
+
+遇到 bug、测试失败、崩溃、flaky 或意外行为时，先定位根因再修复，避免猜着改与症状修复：
+
+- 四阶段：根因调查（完整错误、稳定复现、最近改动、边界证据、回溯数据流）→ 模式分析 → 单假设最小验证 → 失败测试 + 最小修复 + 回归验证；
+- 铁律：未完成根因调查不得提出修复；未看到回归测试先失败不得声称修复；
+- 连续 3 次修复无效时停止并质疑架构，与用户讨论后再行动；
+- 诊断报告包含根因 `file:line`、证据、最小修复与回归命令；证据写入调用方工件（`tier1.md`、`ledger.md` 或验证证据）；
+- 职责边界：`ai-debug` 只诊断与验证修复；Tier/门禁归 `ai-feature-flow`，测试设计与失败分类归 `ai-test-flow`，交付证据门禁归 `ai-verify`，静态风险评审归 `ai-risk-review`；
+- 参考：`skills/ai-debug/references/root-cause-tracing.md`、`defense-in-depth.md`、`condition-based-waiting.md`。
+
 ## 5. 会话预算与切分
 
 ```mermaid
@@ -193,6 +204,7 @@ flowchart LR
 | 手工验收永远“待执行” | 用户可见行为未验证 | 合并前 100% 有结论 |
 | 工件写完就不再看 | 计划/账本与真实状态漂移 | 交付前 `flow_check.py --phase delivery` |
 | 为测试在生产代码加钩子 | 测试侵入产品 | 个人测试体系 + 真实路径 |
+| 不看根因直接猜着改、连续叠补丁 | 症状漂移、越修越坏、掩盖真实缺陷 | 转入 `ai-debug`，先完成根因调查 |
 
 ## 10. 采用步骤
 

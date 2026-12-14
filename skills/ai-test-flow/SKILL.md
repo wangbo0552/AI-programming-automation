@@ -103,7 +103,7 @@ python .claude/ai/preflight.py --config .claude/ai/preflight.json --json-out .cl
 - 非 GUI：CLI/HTTP/SDK/DB 适配器，统一输出 step/assert 结果。
 - 每步设置超时；预期弹窗必须声明，不得用固定 sleep 猜。
 - 应用主窗口/进程消失立即判定崩溃，抓事件日志与转储。
-- 同一失败连续 3 次停止；按“复现 → 最小化 → 假设 → 验证”处理。
+- 同一失败连续 3 次停止并转入 `ai-debug`；环境阻塞（如 `ELEVATION_MISMATCH`）先按 `blocked(environment)` 分类，不当作产品 bug 调试。
 
 ### 适配器接口
 
@@ -168,6 +168,7 @@ python .claude/ai/e2e_report.py --results cases.json --out-dir .claude/ai/test-r
 - `ai-feature-flow`：实现流程；Phase 0 增加预检与工件不变量，Phase 5 引用本技能。
 - `ai-verify`：证据门禁；本技能产出 E2E 证据，`ai-verify` 负责“没有输出不得声称通过”。
 - `ai-risk-review`：终审清单；新增“测试执行安全”检查项。
+- `ai-debug`：失败根因诊断；本技能保留测试设计、执行、证据与失败分类，环境阻塞不按产品缺陷调。
 
 ## 硬规则
 
@@ -194,4 +195,5 @@ python .claude/ai/e2e_report.py --results cases.json --out-dir .claude/ai/test-r
 - `templates/data-migration/`
 - `templates/ui-smoke/`
 - `templates/personal-test/`
+- `skills/ai-debug/SKILL.md`
 - `docs/TESTING.md`

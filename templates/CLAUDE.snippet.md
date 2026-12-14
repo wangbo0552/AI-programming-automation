@@ -18,6 +18,7 @@ portable part.
 - Test an existing feature, GUI, migration or data pipeline: `ai-test-flow`.
 - Verify before claiming done or committing: `ai-verify`.
 - Final risk review of a branch or risky change: `ai-risk-review`.
+- Diagnose a bug, failing test, crash or unexpected behavior: `ai-debug`.
 - A request that mixes implementation and testing is split into phases; one skill does not replace another.
 
 ## Tiering
@@ -44,6 +45,14 @@ portable part.
 - Batch review every 3–4 tasks; review tasks carrying `data`/`concurrency`/`contract`/`security` risk flags individually.
 - Run the behavior diff against the main branch once per batch.
 - Record task, commit, test evidence, rulings and deviations in a ledger.
+
+## Debugging
+
+- On any bug, test failure, crash, unexpected behavior or flaky test, use `ai-debug` before proposing fixes: no root-cause investigation, no fix.
+- Read the full error, reproduce it, check recent changes, collect evidence at component boundaries and trace the data flow to the source; one hypothesis and one minimal change at a time.
+- Write a failing regression test before the fix; after the fix rerun the same command and quote evidence.
+- After 3 failed fix attempts, stop and question the architecture with the user.
+- `ai-debug` owns diagnosis only; the active flow (`ai-feature-flow`, `ai-test-flow`, `ai-verify`) keeps tiers, gates and artifacts. Record the diagnosis (`file:line`, evidence, minimal fix, regression command) in `tier1.md`, `ledger.md` or verification evidence. `blocked(environment)` is not a product bug.
 
 ## Verification
 

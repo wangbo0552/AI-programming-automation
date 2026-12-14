@@ -413,7 +413,7 @@ class PluginManifestTest(unittest.TestCase):
 
     def test_skills_have_frontmatter(self):
         skills = sorted((ROOT / "skills").glob("*/SKILL.md"))
-        self.assertEqual(len(skills), 4)
+        self.assertEqual(len(skills), 5)
         names = set()
         for path in skills:
             text = path.read_text(encoding="utf-8")
@@ -422,7 +422,60 @@ class PluginManifestTest(unittest.TestCase):
             self.assertIn("name:", frontmatter, path)
             self.assertIn("description:", frontmatter, path)
             names.add(frontmatter.split("name:", 1)[1].splitlines()[0].strip())
-        self.assertIn("ai-test-flow", names)
+        self.assertEqual(
+            names,
+            {
+                "ai-feature-flow",
+                "ai-test-flow",
+                "ai-verify",
+                "ai-risk-review",
+                "ai-debug",
+            },
+        )
+
+    def test_debug_skill_assets_exist(self):
+        assets = [
+            ROOT / "skills" / "ai-debug" / "SKILL.md",
+            ROOT / "skills" / "ai-debug" / "references" / "root-cause-tracing.md",
+            ROOT / "skills" / "ai-debug" / "references" / "defense-in-depth.md",
+            ROOT / "skills" / "ai-debug" / "references" / "condition-based-waiting.md",
+        ]
+        for path in assets:
+            self.assertTrue(path.is_file(), path)
+        text = assets[0].read_text(encoding="utf-8")
+        for token in (
+            "NO FIXES WITHOUT ROOT CAUSE INVESTIGATION FIRST",
+            "Phase 1 根因调查",
+            "Phase 4 实现与验证",
+            "诊断报告",
+            "file:line",
+            "回归测试",
+            "3 次",
+            "root-cause-tracing.md",
+            "defense-in-depth.md",
+            "condition-based-waiting.md",
+        ):
+            self.assertIn(token, text)
+
+    def test_debug_handoffs_are_wired(self):
+        feature = (ROOT / "skills" / "ai-feature-flow" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        test_flow = (ROOT / "skills" / "ai-test-flow" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        verify = (ROOT / "skills" / "ai-verify" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        for name, text in (
+            ("ai-feature-flow", feature),
+            ("ai-test-flow", test_flow),
+            ("ai-verify", verify),
+        ):
+            self.assertIn("ai-debug", text, name)
+        self.assertNotIn("systematic-debugging", feature)
+        self.assertNotIn("systematic-debugging", verify)
+        self.assertIn("blocked(environment)", test_flow)
 
     def test_test_flow_assets_exist(self):
         assets = [
@@ -2390,6 +2443,7 @@ class DocsConsistencyTest(unittest.TestCase):
             "ai-test-flow",
             "ai-verify",
             "ai-risk-review",
+            "ai-debug",
         ):
             text = (ROOT / "skills" / name / "SKILL.md").read_text(
                 encoding="utf-8"

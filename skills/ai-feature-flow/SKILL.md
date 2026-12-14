@@ -103,7 +103,7 @@ Tier 1 的风险评审和 Tier 2 的 Phase 2 使用同一套标记：
 - 每轮批量评审固定四项检查：diff 面是否在白名单内、死代码、重复造轮、测试证据。
 - 每批跑一次与主分支的行为差异审计。
 - 账本记录：任务、commit、测试证据、裁决、偏差。
-- 同一失败连续 3 次，停止重试；若环境提供 `systematic-debugging` 则转入，否则按“复现 → 最小化 → 假设 → 验证”自查。
+- 同一失败连续 3 次，停止重试并转入 `ai-debug`；根因未明确前不得继续叠补丁；连续 3 次修复无效时由 `ai-debug` 触发架构质疑并与用户讨论。
 
 ### Phase 3 整分支终审
 
@@ -157,6 +157,7 @@ Tier 1 的风险评审和 Tier 2 的 Phase 2 使用同一套标记：
 - `templates/tier1.md`
 - `docs/CONTRACTS.md`
 - `skills/ai-test-flow/SKILL.md`
+- `skills/ai-debug/SKILL.md`
 - `skills/ai-verify/SKILL.md`
 - `skills/ai-risk-review/SKILL.md`
 - `scripts/preflight.py`
