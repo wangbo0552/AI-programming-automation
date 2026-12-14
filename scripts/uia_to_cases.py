@@ -5,10 +5,12 @@ Step mapping:
   OK / PASS  -> pass(product)
   SKIP       -> skip(expected)
   FAIL       -> fail(product)
+  BLOCKED    -> blocked(environment)
   anything   -> fail(product) with a note
 
-If the report's result is FAIL but no step failed, a synthetic failure case is
-added so the conversion cannot silently turn a failed run into a pass.
+If the report's result is FAIL but no step failed, or BLOCKED but no step was
+blocked, a synthetic case is added so the conversion cannot silently turn the
+run into a pass or drop the environment block.
 Exit codes: 0 converted, 2 usage/parse.
 """
 
@@ -28,6 +30,7 @@ STATUS_MAP = {
     "SKIP": ("skip", "expected"),
     "FAIL": ("fail", "product"),
     "ERROR": ("fail", "product"),
+    "BLOCKED": ("blocked", "environment"),
 }
 
 
@@ -127,6 +130,22 @@ def main(argv: list[str] | None = None) -> int:
                 "actual": "report FAIL with no failed step",
                 "evidence": evidence,
                 "notes": "synthetic failure from report.result",
+            }
+        )
+    if result == "BLOCKED" and not any(
+        case["status"] == "blocked" for case in cases
+    ):
+        cases.append(
+            {
+                "id": "report-result",
+                "title": "UI smoke report result",
+                "layer": "ui",
+                "status": "blocked",
+                "classification": "environment",
+                "expected": "report PASS",
+                "actual": "report BLOCKED with no blocked step",
+                "evidence": evidence,
+                "notes": "synthetic block from report.result",
             }
         )
 

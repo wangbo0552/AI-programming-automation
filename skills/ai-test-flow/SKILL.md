@@ -62,10 +62,15 @@ Phase 6 报告与回归
 
 ## Phase 1 环境预检
 
+先用 `doctor.py` 确认工作区与插件版本一致；`.claude/ai/VERSION` 缺失或落后时，先运行
+`bash <plugin>/scripts/init_workspace.sh <repo> --check`，按提示用 `--force` 初始化。
+**前置脚本不存在时先修工作区，不得回退到手写 UIA 驱动、坐标点击或临时提权探针。**
+
 用 `preflight.py` 配置化检查，示例见 `templates/e2e/preflight.example.json`。
 插件源仓库中的脚本位于 `scripts/`；初始化到项目后位于 `.claude/ai/`，下面按项目工作区书写。
 
 ```bash
+python .claude/ai/doctor.py
 python .claude/ai/preflight.py --config .claude/ai/preflight.json --json-out .claude/ai/test-runs/<run>/preflight.json
 ```
 
@@ -76,7 +81,9 @@ python .claude/ai/preflight.py --config .claude/ai/preflight.json --json-out .cl
 - 权限：数据库可写、目标目录可写、是否需要提权；
 - 数据：数据库/包/备份存在，磁盘空间足够；
 - 进程与端口：无残留实例，端口可用；
-- 会话：桌面已解锁（GUI 测试），驱动与被测应用权限级别一致（Windows UIPI）。
+- 会话：桌面已解锁（GUI 测试）；
+- 提权：GUI 测试用 `elevation_match` 比较驱动与目标进程的完整性级别；驱动低于目标时
+  `BLOCKED(env)`，提示用 `uia_smoke.ps1 -Elevate` 一次性提权（只弹一次 UAC）。
 
 预检失败先修环境，不要靠重试掩盖。预检结果写入 run 目录，作为报告证据。
 
@@ -90,7 +97,8 @@ python .claude/ai/preflight.py --config .claude/ai/preflight.json --json-out .cl
 
 ## Phase 3 执行
 
-- GUI：从 `templates/ui-smoke/` 起步；驱动支持 `wait_for`、`assert_text`、`expect_dialog`、`dismiss_dialog`、`process_alive`、`crash_check`。
+- GUI：从 `templates/ui-smoke/` 起步；驱动支持 `wait_for`、`assert_text`、`expect_dialog`、`dismiss_dialog`、`process_alive`、`crash_check`、`click_at`、`refresh`。
+- 目标应用提权时用 `uia_smoke.ps1 -Elevate`；驱动启动会自检 `ELEVATION_MISMATCH`，不兼容直接 `BLOCKED(env)`（退出 3），不要用“重试点击”掩盖。
 - UI 冒烟用 `-Report` 写出 step JSON，再用 `uia_to_cases.py` 转成 `cases.json`，最后交给 `e2e_report.py`。
 - 非 GUI：CLI/HTTP/SDK/DB 适配器，统一输出 step/assert 结果。
 - 每步设置超时；预期弹窗必须声明，不得用固定 sleep 猜。
@@ -143,7 +151,7 @@ python .claude/ai/uia_to_cases.py --report evidence/uia-report.json --out cases.
 python .claude/ai/e2e_report.py --results cases.json --out-dir .claude/ai/test-runs/<run> --evidence-dir evidence
 ```
 
-`uia_to_cases.py` 把 UI 冒烟步骤映射为 `pass/skip/fail`；报告整体 FAIL 但没有失败步骤时会补一条合成失败，避免把失败运行转成通过。
+`uia_to_cases.py` 把 UI 冒烟步骤映射为 `pass/skip/fail/blocked`；报告整体 FAIL 但没有失败步骤、或 BLOCKED 但没有阻塞步骤时，会补一条合成用例，避免把失败/阻塞运行转成通过。
 
 退出码：`0 PASS`、`1 FAIL`、`2 usage`、`3 BLOCKED(env)` 或 `SKIP`。空用例默认 `SKIP`（退出 3），全部用例 skip 也默认 `SKIP`；确需空跑时加 `--allow-empty`，确需接受全 skip 时加 `--allow-all-skip`。报告必须区分：
 
@@ -165,6 +173,8 @@ python .claude/ai/e2e_report.py --results cases.json --out-dir .claude/ai/test-r
 
 - 默认不碰生产数据；就地测试必须备份 + 批准 + 清理。
 - 先预检，再执行；预检失败不得开始测试。
+- 工作区前置脚本缺失或版本不一致时先初始化，不得手写 UIA 驱动/坐标点击代替。
+- GUI 提权不兼容（`ELEVATION_MISMATCH`）是 `BLOCKED(env)`，不得用重试掩盖；用 `-Elevate` 一次性提权。
 - 预期失败是收益最高的用例，必须显式声明。
 - 崩溃是产品失败（除非专门测试崩溃恢复），必须留证据。
 - 全 skip 不是通过；只有至少一个用例 `pass`，报告才可能是 PASS。
@@ -175,6 +185,7 @@ python .claude/ai/e2e_report.py --results cases.json --out-dir .claude/ai/test-r
 ## 参考
 
 - `scripts/preflight.py`
+- `scripts/doctor.py`
 - `scripts/e2e_report.py`
 - `scripts/uia_to_cases.py`
 - `scripts/db_snapshot.py`

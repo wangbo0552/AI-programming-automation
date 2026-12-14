@@ -452,6 +452,10 @@ class PluginManifestTest(unittest.TestCase):
             "dismiss_dialog",
             "process_alive",
             "crash_check",
+            "click_at",
+            "refresh",
+            "ELEVATION_MISMATCH",
+            "Elevate",
         ):
             self.assertIn(action, text, action)
 
@@ -753,6 +757,30 @@ class PreflightTest(unittest.TestCase):
         ]
         result = self.run_preflight(self.write_config(checks))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_elevation_match_checks_driver_against_target(self):
+        checks = [
+            {
+                "id": "ui-elevation",
+                "type": "elevation_match",
+                "pid": os.getpid(),
+            }
+        ]
+        result = self.run_preflight(self.write_config(checks))
+        combined = result.stdout + result.stderr
+        if os.name == "nt":
+            self.assertEqual(result.returncode, 0, combined)
+            self.assertIn("elevation compatible", result.stdout)
+        else:
+            self.assertEqual(result.returncode, 1, combined)
+            self.assertIn("requires Windows", combined)
+
+    @unittest.skipUnless(os.name == "nt", "Windows process tokens only")
+    def test_elevation_match_requires_target(self):
+        checks = [{"id": "ui-elevation", "type": "elevation_match"}]
+        result = self.run_preflight(self.write_config(checks))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("requires 'process' or 'pid'", result.stdout + result.stderr)
 
 
 class E2EReportTest(unittest.TestCase):
@@ -1919,6 +1947,44 @@ class UiToCasesTest(unittest.TestCase):
         data = json.loads(self.out.read_text(encoding="utf-8"))
         self.assertTrue(
             any(case["id"] == "report-result" and case["status"] == "fail"
+                for case in data["cases"])
+        )
+
+    def test_blocked_status_maps_to_environment(self):
+        self.write_report(
+            {
+                "result": "BLOCKED",
+                "steps": [
+                    {
+                        "index": 1,
+                        "label": "elevation",
+                        "action": "blocked",
+                        "status": "BLOCKED",
+                        "detail": "ELEVATION_MISMATCH",
+                    }
+                ],
+            }
+        )
+        result = self.run_convert()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(data["cases"][0]["status"], "blocked")
+        self.assertEqual(data["cases"][0]["classification"], "environment")
+
+    def test_blocked_report_without_blocked_step_adds_synthetic(self):
+        self.write_report(
+            {
+                "result": "BLOCKED",
+                "steps": [
+                    {"index": 1, "label": "launch", "action": "launch", "status": "OK"}
+                ],
+            }
+        )
+        result = self.run_convert()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertTrue(
+            any(case["id"] == "report-result" and case["status"] == "blocked"
                 for case in data["cases"])
         )
 

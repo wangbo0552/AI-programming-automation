@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here.
 
+## 0.6.0 - 2026-12-14
+
+### Added
+
+- `preflight.py`: `elevation_match` compares the driver and target process tokens (elevation + integrity RID) and fails with a `-Elevate` hint when UIPI would block input or UIA.
+- `uia_smoke.ps1`: startup elevation self-check (`ELEVATION_MISMATCH` -> `BLOCKED(environment)`, exit 3), `-Elevate` one-shot UAC relaunch, and `environment.driverElevation/targetElevation/elevationCount` in `-Report`.
+- `uia_smoke.ps1`: `click_at` and `refresh` actions for controls without UIA children and for stale frames after programmatic page switches.
+- `uia_to_cases.py`: `BLOCKED -> blocked(environment)` plus a synthetic blocked case when the report is blocked without a blocked step.
+- `ai-test-flow`: Phase 1 now requires the `doctor.py`/VERSION workspace check and `elevation_match`, and forbids hand-rolling a UIA driver when the workspace scripts are missing.
+- `templates/ui-smoke/README.md`, `docs/TESTING.md`: Qt table-cell/tristate/stale-frame/native folder picker caveats and the one-UAC elevation workflow.
+
+### Changed
+
+- `templates/e2e/preflight.example.json` uses `elevation_match` for the GUI elevation check.
+- `templates/CLAUDE.snippet.md`, `README.md`: elevation/UIPI delivery rules.
+
+### Tests
+
+- `PreflightTest` covers `elevation_match` on Windows and the non-Windows error.
+- `UiToCasesTest` covers `BLOCKED` mapping and the synthetic block.
+- `PluginManifestTest` checks the new UI smoke actions and elevation strings.
+
 ## 0.5.0 - 2026-12-14
 
 ### Changed

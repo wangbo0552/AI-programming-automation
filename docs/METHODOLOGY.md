@@ -116,6 +116,7 @@ flowchart LR
 
 - 测试层级：L0 冒烟、L1 定向、L2 完整 E2E。它衡量测试深度，不要与改动风险的 Tier 0/1/2 混用。
 - UI 冒烟用 `uia_smoke.ps1 -Report` 产出 step JSON，`uia_to_cases.py` 转成 `cases.json`，再由 `e2e_report.py` 汇总。
+- 目标应用提权时用 `uia_smoke.ps1 -Elevate`；驱动/目标完整性不兼容是 `blocked(environment)`，不要靠重试或手写驱动绕开。
 - 证据金字塔：清单/哈希 → DB → UI → 事件日志。
 - 失败分类：`fail(product)`、`blocked(environment)`、`skip(expected)`；崩溃默认是产品失败。
 - 默认沙箱；就地测试必须有备份、恢复命令、风险接受人和清理步骤。

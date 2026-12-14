@@ -1,6 +1,6 @@
 {
   "name": "ai-workflow",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A disciplined AI programming workflow for Windows C++/Qt desktop apps: task tiering, baseline contracts, verification gates, E2E test flow, risk review and session budgets.",
   "author": {
     "name": "bo.wang"

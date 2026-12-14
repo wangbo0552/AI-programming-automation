@@ -51,9 +51,9 @@
       "optional": true
     },
     {
-      "id": "elevation",
-      "type": "elevation",
-      "expect": "user",
+      "id": "driver-target-elevation",
+      "type": "elevation_match",
+      "process": "MyApp.exe",
       "optional": true
     }
   ]
