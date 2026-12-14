@@ -22,9 +22,12 @@ portable part.
 
 ## Tiering
 
-- Tier 0: Q&A, code lookup, one-line edit — do it directly.
-- Tier 1: ≤4 tasks, single module, no deletion/concurrency/persistence — inline implementation + targeted verification, recorded in `tier1.md`; no baseline/plan/ledger.
-- Tier 2: cross-module, >4 tasks, deletion/recovery/locks/transactions — baseline + plan + batched implementation + independent final review + baseline audit.
+- Tier 0: Q&A, code lookup, behavior-neutral one-line edit — do it directly.
+- Tier 1: one session, revertible, no irreversible change to persisted data/format, public contract or concurrency semantics — inline implementation + targeted verification in `tier1.md`; cross-module additive wiring is allowed; no baseline/plan/ledger.
+- Tier 1 with a risk flag: Tier 1 scale and revertible, but touches data/concurrency/contract/security — add a focused review and a failure-path test; still no baseline/plan/ledger.
+- Tier 2: irreversible data/format/contract/concurrency change, or multi-session/unreviewable diff, or whole-branch final review — baseline + plan + ledger + batched implementation + independent final review + baseline audit.
+- "More than 4 tasks" is a warning for multi-session work, not a hard trigger; the hard trigger is "cannot finish and self-verify in one session".
+- Task risk flags are `data`, `concurrency`, `contract`, `security`. A flagged task is reviewed individually and needs a failure-path test; unflagged tasks are batch-reviewed every 3–4 tasks.
 - These tiers apply to Windows C++/Qt desktop projects and other cross-module work; data migration is one optional test scenario, not a prerequisite.
 - Test depth is a separate scale: `L0` smoke, `L1` targeted, `L2` full E2E (`ai-test-flow`). Do not confuse `L0/L1/L2` with feature `Tier 0/1/2`.
 
@@ -38,7 +41,7 @@ portable part.
 ## Implementation
 
 - Test first: write the failing test, implement, watch it pass.
-- Batch review every 3–4 tasks; review deletion/recovery/lock/transaction tasks individually.
+- Batch review every 3–4 tasks; review tasks carrying `data`/`concurrency`/`contract`/`security` risk flags individually.
 - Run the behavior diff against the main branch once per batch.
 - Record task, commit, test evidence, rulings and deviations in a ledger.
 
@@ -51,6 +54,7 @@ portable part.
 - For behavior, data-migration or permission tests, use `ai-test-flow` and `.claude/ai/e2e_report.py`; convert `uia_smoke.ps1 -Report` output with `uia_to_cases.py`. A crash is a product failure unless the test is about crash recovery.
 - An all-skip E2E report is `SKIP`, not `PASS`; use `--allow-all-skip` only with a named acceptor.
 - Before Tier 2 delivery, run `.claude/ai/flow_check.py --phase delivery`; add `--check-git --check-review` to verify commits and the reviewer transcript. Tier 1 uses `--tier 1`. A `FAIL` blocks delivery.
+- A Tier 1 change with a risk flag needs a filled `## Review` in `tier1.md` before delivery; `flow_check.py --tier 1 --strict` enforces it.
 - A new session starts with `.claude/ai/flow_check.py --status`, then the ledger's open items.
 - For native desktop clients, start from `templates/ui-smoke/`; keep any generated smoke script and test cases under `.claude/ai/tests/`.
 - Format changed lines only; no whole-repository reformatting.

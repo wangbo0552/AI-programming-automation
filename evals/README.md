@@ -13,6 +13,9 @@ Each case is a `prompt.md` plus `graders/criteria.md`:
 | `skill-routing/verify` | `ai-verify`, evidence before claims |
 | `skill-routing/risk-review` | `ai-risk-review`, independent review rules |
 | `skill-routing/tier0` | no heavy flow for a typo |
+| `skill-routing/tier1-cross-module` | `ai-feature-flow`, Tier 1 despite cross-module files |
+| `skill-routing/tier1-risk-review` | `ai-feature-flow`, Tier 1 + focused `data` review |
+| `skill-routing/tier2-contract` | `ai-feature-flow`, Tier 2 for a small contract change |
 
 Run one case locally (keeps the report local, one run per case):
 

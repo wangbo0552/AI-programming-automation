@@ -30,9 +30,26 @@ Feature risk (`ai-feature-flow`):
 
 | Tier | Criteria | Process |
 |---|---|---|
-| Tier 0 | Q&A, code lookup, one-line edit | direct |
-| Tier 1 | ≤4 tasks, single module, no deletion/concurrency/persistence | inline + targeted verification, `tier1.md` |
-| Tier 2 | cross-module, >4 tasks, deletion/recovery/locks/transactions | baseline → plan → implementation → review → audit → delivery |
+| Tier 0 | Q&A, code lookup, behavior-neutral one-line edit | direct |
+| Tier 1 | one session, revertible, no irreversible change to persisted data/format, public contract or concurrency semantics; cross-module additive wiring is allowed | inline + targeted verification, `tier1.md` |
+| Tier 1 (risk flag) | Tier 1 scale and revertible, but touches data/concurrency/contract/security | `tier1.md` + focused review + failure-path test; no baseline/plan/ledger |
+| Tier 2 | irreversible data/format/contract/concurrency change, or multi-session / unreviewable diff, or whole-branch final review | baseline → plan → implementation → review → audit → delivery |
+
+`Tier 1 (risk flag)` is not a fourth tier; it is Tier 1 with a focused review.
+
+Task risk flags:
+
+| Flag | Trigger |
+|---|---|
+| `data` | deletion, overwrite, recovery, migration, transaction, persistence |
+| `concurrency` | lock scope/order, cross-thread work, atomics |
+| `contract` | public API, error codes, serialization, config schema, old-data compatibility |
+| `security` | paths, permissions, external references |
+
+A flagged task is reviewed individually and needs a failure-path test; unflagged
+tasks are batch-reviewed every 3–4 tasks. "More than 4 tasks" is a warning for
+multi-session work, not a hard trigger; the hard trigger is "cannot finish and
+self-verify in one session".
 
 Test depth (`ai-test-flow`):
 
@@ -124,8 +141,16 @@ Required sections:
 - `## Change`: what/why/files.
 - `## Targeted verification`: `Command`, `Exit code`, `Cases / assertions`,
   `Log path`.
+- `## Risk flags`: `data`, `concurrency`, `contract`, `security` each
+  `yes`/`no`, plus `Notes`.
+- `## Review`: required when any risk flag is `yes`; `Reviewer / model`,
+  `Findings`, `Result`.
 - `## Risk / rollback`: recommended.
 - `## Commit`: commit hash or suggested message.
+
+Missing `## Risk flags` on a legacy file is a warning; `--strict` turns
+warnings into failures. A `yes` flag without a filled `## Review` is a warning,
+and a failure under `--strict`.
 
 ## 5. Machine-readable outputs
 

@@ -20,6 +20,8 @@ verified before delivery. `--check-git` verifies commit hashes;
 |---|---|---|---|---|
 | 1 | `<task>` | `<sha>` | `<command + result>` | `<todo/doing/done>` |
 
+Carry the plan's risk flag in the task name, e.g. `[data] import publish`.
+
 ## Baseline contracts
 
 - Public API: `<what must not change>`
