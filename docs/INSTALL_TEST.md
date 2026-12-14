@@ -19,7 +19,10 @@ Ask the session to list the available skills, or use the skills UI where
 available. Expect:
 
 - `ai-feature-flow`
+- `ai-brainstorm`
+- `ai-tdd`
 - `ai-debug`
+- `ai-subagent-dev`
 - `ai-test-flow`
 - `ai-verify`
 - `ai-risk-review`
@@ -68,7 +71,10 @@ ready.
 ## 4. Trigger each skill
 
 - `用 ai-feature-flow 规划这个跨模块改动`
+- `用 ai-brainstorm 澄清这个新功能的需求边界`
+- `按 ai-tdd 实现这个行为改动`
 - `按 ai-debug 排查这个测试失败的根因`
+- `用 ai-subagent-dev 按计划执行这些独立任务`
 - `用 ai-test-flow 测一下这个导入导出功能`
 - `按 ai-verify 验证一下`
 - `用 ai-risk-review 终审这个分支`
@@ -80,7 +86,7 @@ Confirm each skill loads and follows its checklist.
 | Check | Date | Result | Notes |
 |---|---|---|---|
 | Marketplace install | | | |
-| Five skills listed | | | |
+| Eight skills listed | | | |
 | `init_workspace.sh --profile` + `--check` | | | |
 | `doctor.py` healthy workspace | | | |
 | `verify.sh` smoke and `summary-*.json` | | | |
@@ -92,7 +98,10 @@ Confirm each skill loads and follows its checklist.
 | `uia_to_cases.py` converts a report | | | |
 | Skill routing eval (`evals/README.md`) | | | |
 | `ai-feature-flow` trigger | | | |
+| `ai-brainstorm` trigger | | | |
+| `ai-tdd` trigger | | | |
 | `ai-debug` trigger | | | |
+| `ai-subagent-dev` trigger | | | |
 | `ai-test-flow` trigger | | | |
 | `ai-verify` trigger | | | |
 | `ai-risk-review` trigger | | | |

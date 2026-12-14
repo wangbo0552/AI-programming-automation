@@ -413,7 +413,7 @@ class PluginManifestTest(unittest.TestCase):
 
     def test_skills_have_frontmatter(self):
         skills = sorted((ROOT / "skills").glob("*/SKILL.md"))
-        self.assertEqual(len(skills), 5)
+        self.assertEqual(len(skills), 8)
         names = set()
         for path in skills:
             text = path.read_text(encoding="utf-8")
@@ -429,7 +429,10 @@ class PluginManifestTest(unittest.TestCase):
                 "ai-test-flow",
                 "ai-verify",
                 "ai-risk-review",
+                "ai-brainstorm",
+                "ai-tdd",
                 "ai-debug",
+                "ai-subagent-dev",
             },
         )
 
@@ -476,6 +479,60 @@ class PluginManifestTest(unittest.TestCase):
         self.assertNotIn("systematic-debugging", feature)
         self.assertNotIn("systematic-debugging", verify)
         self.assertIn("blocked(environment)", test_flow)
+
+    def test_method_skill_assets_exist(self):
+        assets = [
+            ROOT / "skills" / "ai-brainstorm" / "SKILL.md",
+            ROOT / "skills" / "ai-tdd" / "SKILL.md",
+            ROOT / "skills" / "ai-tdd" / "references" / "writing-good-tests.md",
+            ROOT / "skills" / "ai-subagent-dev" / "SKILL.md",
+            ROOT / "skills" / "ai-subagent-dev" / "prompts" / "implementer.md",
+            ROOT / "skills" / "ai-subagent-dev" / "prompts" / "task-reviewer.md",
+            ROOT / "skills" / "ai-subagent-dev" / "prompts" / "re-review.md",
+        ]
+        for path in assets:
+            self.assertTrue(path.is_file(), path)
+        tdd = assets[1].read_text(encoding="utf-8")
+        for token in (
+            "NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST",
+            "验证 RED",
+            "GREEN",
+            "REFACTOR",
+            "QTRY_VERIFY",
+            "writing-good-tests.md",
+        ):
+            self.assertIn(token, tdd)
+        brainstorm = assets[0].read_text(encoding="utf-8")
+        for token in ("需求决策记录", "一轮集中提问", "ai-feature-flow"):
+            self.assertIn(token, brainstorm)
+        subagent = assets[3].read_text(encoding="utf-8")
+        for token in (
+            "task brief",
+            "review package",
+            "最多 3 轮",
+            "ai-risk-review",
+            "Review provenance",
+            "flow_check.py",
+        ):
+            self.assertIn(token, subagent)
+
+    def test_method_skills_are_wired_without_external_plugins(self):
+        feature = (ROOT / "skills" / "ai-feature-flow" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        debug = (ROOT / "skills" / "ai-debug" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        for token in ("ai-brainstorm", "ai-tdd", "ai-subagent-dev"):
+            self.assertIn(token, feature)
+        self.assertIn("ai-tdd", debug)
+        scanned = list((ROOT / "skills").rglob("*.md")) + [
+            ROOT / "templates" / "CLAUDE.snippet.md"
+        ]
+        for path in scanned:
+            text = path.read_text(encoding="utf-8").lower()
+            self.assertNotIn("superpowers", text, path)
+            self.assertNotIn("systematic-debugging", text, path)
 
     def test_test_flow_assets_exist(self):
         assets = [
@@ -2444,6 +2501,9 @@ class DocsConsistencyTest(unittest.TestCase):
             "ai-verify",
             "ai-risk-review",
             "ai-debug",
+            "ai-brainstorm",
+            "ai-tdd",
+            "ai-subagent-dev",
         ):
             text = (ROOT / "skills" / name / "SKILL.md").read_text(
                 encoding="utf-8"

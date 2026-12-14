@@ -173,6 +173,9 @@ JSON is UTF-8; readers accept an optional BOM (PowerShell 5.1 output).
 | `ai-verify` | build/test evidence gate | E2E design/execution; full-branch risk review |
 | `ai-risk-review` | static risk checklist and findings | routine verification; implementing fixes |
 | `ai-debug` | failure diagnosis: reproduction, root cause, minimal fix, regression evidence | tiering/gates, E2E design/execution, delivery verification, branch risk review |
+| `ai-brainstorm` | product decision clarification and decision record | tiering, plan artifacts, implementation, testing |
+| `ai-tdd` | red-green-refactor cycle and test validity (including assertion-first GUI fallback) | E2E design/execution; delivery gate; root-cause investigation |
+| `ai-subagent-dev` | subagent task loop: task brief, implementer dispatch, independent task review, scoped fix loop | tiering, plan ownership, ledger ownership, final whole-branch review |
 
 The E2E handoff is: `ai-test-flow` produces `report.json` + `evidence/`;
 `ai-verify` consumes them; it does not re-design or re-run the suite.
@@ -185,6 +188,23 @@ tiers, gates and artifacts; the diagnosis is recorded in `tier1.md`,
 `ledger.md` or verification evidence as appropriate. `ai-debug` does not own
 test classification: `blocked(environment)` from `ai-test-flow` is not a
 product bug.
+
+Method-skill handoffs:
+
+- `ai-brainstorm` returns a decision record (goals, non-goals, constraints,
+  confirmed decisions, recommended defaults, acceptance). `ai-feature-flow`
+  writes confirmed decisions into `plan.md` (`Scope / non-goals`,
+  `Frozen interfaces`, `Manual acceptance`) and records assumptions in risks
+  or the ledger. It does not write artifacts or implement.
+- `ai-feature-flow` Phase 2 and `ai-debug` Phase 4 call `ai-tdd` for behavior
+  changes. It returns RED/GREEN command evidence to the calling flow; it does
+  not own E2E suites or the delivery gate.
+- The main session or `ai-feature-flow` Phase 2 uses `ai-subagent-dev` for
+  frozen multi-task plans with independent tasks. Task briefs, implementer
+  reports and review packages are files under `.claude/ai/subagent/`. The main
+  session owns `ledger.md`, commit records and gates. Per-task reviews do not
+  replace the `ai-risk-review` whole-branch final review; the final review
+  model and reviewer transcript go into `ledger.md` `## Review provenance`.
 
 ## 7. Change policy
 

@@ -14,7 +14,7 @@
 
 | 类型 | 内容 |
 |---|---|
-| Skills | `ai-feature-flow`、`ai-debug`、`ai-test-flow`、`ai-verify`、`ai-risk-review` |
+| Skills | `ai-feature-flow`、`ai-brainstorm`、`ai-tdd`、`ai-debug`、`ai-subagent-dev`、`ai-test-flow`、`ai-verify`、`ai-risk-review` |
 | Scripts | `verify.sh`、`flow_check.py`、`doctor.py`、`project_profile.py`、`preflight.py`、`e2e_report.py`、`uia_to_cases.py`、`db_snapshot.py`、`package_verify.py`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py` |
 | Templates | `workflow.env.example`、`CLAUDE.snippet.md`、`tier1.md`、`ui-smoke/`、`e2e/`、`data-migration/`、个人测试体系 |
 | Docs | `docs/METHODOLOGY.md`、`docs/TESTING.md`、`docs/CONTRACTS.md`、`docs/ARCHITECTURE.md`、`docs/REFERENCE.md`，含 Mermaid 图解 |
@@ -36,7 +36,7 @@
 claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automation
 ```
 
-安装后，五个技能按描述按需加载；不会常驻上下文。
+安装后，八个技能按描述按需加载；不会常驻上下文。
 
 ## 快速开始
 
@@ -84,6 +84,30 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 触发示例：`用 ai-feature-flow 做这个跨模块功能`、`把参考项目的这个功能移植过来`、`实现这个新功能`。
 
+### `ai-brainstorm`
+
+产品决策不明确时澄清目标、非目标、范围、优先级与兼容性/交互取舍，并输出可落盘的决策记录。
+
+- 能查代码/文档回答的事实先自查，不拿来问用户；
+- 只问必须由用户拍板且会改变方向的产品决策：一轮集中提问，每条给推荐项与影响；
+- 未确认关键决策前不实现、不写工件；用户说“你定/按工作流做”时把假设写入决策记录并交回流程；
+- 输出决策记录，由 `ai-feature-flow` 写入 `plan.md` 的 Scope/Non-goals、Frozen interfaces 与 Manual acceptance。
+
+触发示例：`用 ai-brainstorm 澄清这个新功能的需求边界`、`先别写代码，帮我理清这个需求的范围和取舍`。
+
+### `ai-tdd`
+
+编写或修改行为代码时强制先写失败测试，再最小实现，最后在测试保护下重构。
+
+- 铁律：没有先失败过的测试，不写生产代码；后补测试不算 TDD；
+- RED（写一个行为测试并运行，确认因预期原因失败）→ GREEN（最小实现，通过且回归干净）→ REFACTOR（测试保护下重构）；
+- Qt/QTest 实践：`QSignalSpy`、`QTRY_VERIFY`/`QTRY_COMPARE`、`_data()` 数据驱动、`QTemporaryDir`；
+- GUI 不可单元测试时的断言先行替代：逻辑下沉 + UIA 冒烟/可观察断言先失败再修复；
+- 按需参考 `references/writing-good-tests.md`（命名要捕获的破坏、独立推导期望值、mock 规则、变异检查）；
+- 由 `ai-feature-flow` Phase 2 与 `ai-debug` Phase 4 调用；不替代测试设计与交付证据门禁。
+
+触发示例：`按 ai-tdd 实现这个行为改动`、`先写失败测试再修复这个 bug`。
+
 ### `ai-debug`
 
 遇到 bug、测试失败、崩溃、flaky 或意外行为时，先复现并定位根因，再给出最小修复与回归证据。
@@ -95,7 +119,23 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - 只负责诊断与验证修复：`ai-feature-flow` 保留 Tier/门禁/工件，`ai-test-flow` 保留测试设计与 `blocked(environment)` 分类，`ai-verify` 保留交付证据门禁，`ai-risk-review` 保留静态风险评审；
 - 按需参考：`references/root-cause-tracing.md`、`references/defense-in-depth.md`、`references/condition-based-waiting.md`。
 
-触发示例：`帮我排查这个崩溃的根因`、`按 ai-debug 查一下这个偶发失败的测试`。调试方法参考 Superpowers (MIT) `systematic-debugging` 的思路，按本插件的契约与 Windows C++/Qt 场景重写。
+触发示例：`帮我排查这个崩溃的根因`、`按 ai-debug 查一下这个偶发失败的测试`。
+
+### `ai-subagent-dev`
+
+用独立上下文的子代理逐任务执行已冻结的多任务计划：任务 brief → 实现子代理 → 独立任务评审 → 限定范围修复循环 → 整分支终审。
+
+- 主会话只协调：写账本、生成评审包、派发子代理、裁决冲突；不亲自修评审发现；
+- 所有交接走文件（`.claude/ai/subagent/`）：task brief、实现报告、单文件 review package；子代理不继承主会话历史；
+- 每任务独立实现子代理遵循 `ai-tdd`；任务评审必须给出规格符合 + 代码质量两项结论；
+- 修复循环最多 3 轮，每轮后做限定范围复审；Minor 延后到终审，与计划冲突的发现由主会话裁决并记入账本；
+- 显式指定模型；评审者与实现者不同模型（风险标记任务必须）；
+- 全部任务完成后仍调用 `ai-risk-review` 做整分支终审并写入 `ledger.md` Review provenance；不替代 `ai-verify` 与 `flow_check.py --phase delivery`；
+- 配套提示词：`prompts/implementer.md`、`prompts/task-reviewer.md`、`prompts/re-review.md`。
+
+触发示例：`用 ai-subagent-dev 按计划执行这些独立任务`、`用子代理逐任务实现并评审`。
+
+调试、TDD、头脑风暴与子代理执行方法参考 Superpowers (MIT) 思路，按本插件的契约与 Windows C++/Qt 场景重写。
 
 ### `ai-test-flow`
 
@@ -233,12 +273,22 @@ GUI_SMOKE_CMD=""
 ├── .github/workflows/validate.yml
 ├── skills/
 │   ├── ai-feature-flow/SKILL.md
+│   ├── ai-brainstorm/SKILL.md
+│   ├── ai-tdd/
+│   │   ├── SKILL.md
+│   │   └── references/writing-good-tests.md
 │   ├── ai-debug/
 │   │   ├── SKILL.md
 │   │   └── references/
 │   │       ├── root-cause-tracing.md
 │   │       ├── defense-in-depth.md
 │   │       └── condition-based-waiting.md
+│   ├── ai-subagent-dev/
+│   │   ├── SKILL.md
+│   │   └── prompts/
+│   │       ├── implementer.md
+│   │       ├── task-reviewer.md
+│   │       └── re-review.md
 │   ├── ai-test-flow/SKILL.md
 │   ├── ai-verify/SKILL.md
 │   └── ai-risk-review/SKILL.md
@@ -315,8 +365,8 @@ claude plugin eval . --case test-flow --runs 1 --max-cost-usd 2 --no-publish --t
 发布版本：
 
 ```bash
-git tag v0.7.0
-git push origin v0.7.0
+git tag v0.8.0
+git push origin v0.8.0
 ```
 
 ## 安全与脱敏

@@ -94,7 +94,7 @@ Phase 1 通过标准：能说清**发生了什么**以及**为什么发生**，�
 
 1. **先写失败测试**
    - 用最简单、可自动化的方式复现根因；没有测试框架时可用一次性脚本。
-   - 修复前必须先看到它失败，并确认失败原因正确。
+   - 修复前必须先看到它失败，并确认失败原因正确；操作细节见 `ai-tdd`。
    - GUI/桌面场景难以单元化时，先写可执行的断言或 UIA 冒烟脚本并观察其失败。
 2. **单一最小修复**
    - 只针对已证实的根因，一次一个改动；不顺便重构、不夹带其他改进。
@@ -170,6 +170,7 @@ Phase 1 通过标准：能说清**发生了什么**以及**为什么发生**，�
 - `references/condition-based-waiting.md`：用条件等待替换拍脑袋的固定 sleep
 - `docs/CONTRACTS.md`：技能边界与交接契约
 - `skills/ai-feature-flow/SKILL.md`：分级、门禁与工件
+- `skills/ai-tdd/SKILL.md`：失败测试先行、最小实现与回归验证
 - `skills/ai-test-flow/SKILL.md`：测试执行、证据与失败分类
 - `skills/ai-verify/SKILL.md`：交付证据门禁
 - `skills/ai-risk-review/SKILL.md`：整分支风险评审

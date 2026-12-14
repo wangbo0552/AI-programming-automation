@@ -8,7 +8,8 @@ portable part.
 
 - Non-trivial software changes (new features, ports/clones, data migrations, cross-module refactors, risky fixes) use the `ai-feature-flow` skill as the primary workflow.
 - Testing an existing feature, migration, desktop GUI, analysis pipeline or permission behavior uses `ai-test-flow`: plan → preflight → sandbox → execute → evidence → cleanup → report.
-- Brainstorming is only for unresolved product decisions. A brainstorming session hook firing first does not replace the baseline, gates or ledger.
+- Brainstorming (`ai-brainstorm`) is only for unresolved product decisions: do not ask what code or docs can answer, ask unresolved decisions in one batch with recommended defaults, and do not let it replace the baseline, gates or ledger.
+- Method skills: `ai-brainstorm` (unresolved product decisions), `ai-tdd` (behavior changes), `ai-debug` (failure diagnosis), `ai-subagent-dev` (independent multi-task execution). Workflow skills own phases, gates and artifacts; method skills return results.
 - On first use in a repository, initialize the workspace: `bash <plugin-root>/scripts/init_workspace.sh . --with-skeletons --profile auto` (the flags are optional; `--with-skeletons` adds `baseline.md`, `plan.md`, `ledger.md` and `tier1.md`, `--profile` generates C++/Qt build/test commands).
 - If the project forbids automatic builds, ask once in Phase 0 for build authorization covering both the baseline and delivery.
 
@@ -18,7 +19,10 @@ portable part.
 - Test an existing feature, GUI, migration or data pipeline: `ai-test-flow`.
 - Verify before claiming done or committing: `ai-verify`.
 - Final risk review of a branch or risky change: `ai-risk-review`.
+- Clarify unresolved product decisions before building: `ai-brainstorm`.
+- Write or change behavior test-first: `ai-tdd`.
 - Diagnose a bug, failing test, crash or unexpected behavior: `ai-debug`.
+- Execute a frozen multi-task plan with subagents: `ai-subagent-dev`.
 - A request that mixes implementation and testing is split into phases; one skill does not replace another.
 
 ## Tiering
@@ -38,11 +42,13 @@ portable part.
 - Write the module boundary whitelist: existing modules allowed to change + new files. Anything outside needs a recorded reason.
 - Probe real data or real configuration read-only before design sign-off.
 - When the same configuration exists in several files, confirm which one the runtime actually reads before trusting it.
+- Use `ai-brainstorm` when product decisions are unresolved; skip it when the user says to follow the workflow directly and record assumptions instead.
 
 ## Implementation
 
-- Test first: write the failing test, implement, watch it pass.
+- Test first (`ai-tdd`): write the failing test, confirm it fails for the right reason, implement minimally, watch it pass, then refactor under test protection; use assertion-first GUI/UIA checks when unit tests are impractical.
 - Batch review every 3–4 tasks; review tasks carrying `data`/`concurrency`/`contract`/`security` risk flags individually.
+- For a frozen plan with independent tasks, use `ai-subagent-dev`: task brief → fresh implementer subagent (`ai-tdd`) → independent task reviewer (spec compliance + code quality, different model) → scoped fix loop (max 3 rounds) → final whole-branch review by `ai-risk-review`. The main session owns the ledger and does not fix review findings itself.
 - Run the behavior diff against the main branch once per batch.
 - Record task, commit, test evidence, rulings and deviations in a ledger.
 
