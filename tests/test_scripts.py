@@ -1454,6 +1454,9 @@ tier: 1
         result = self.run_check("--tier", "1", "--strict")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("tier1.risk_flags", result.stdout)
+        status = self.run_check("--tier", "1", "--status")
+        self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
+        self.assertIn("risk ?", status.stdout)
 
     def git(self, *args):
         return run(["git", *args], self.root)

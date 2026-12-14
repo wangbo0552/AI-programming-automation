@@ -995,6 +995,7 @@ class Checker:
 
         risk_flags = _section(text, "Risk flags")
         active_risks: list[str] = []
+        risk_value = "?"
         if risk_flags is None:
             self.warn(
                 "tier1.risk_flags",
@@ -1011,6 +1012,7 @@ class Checker:
                     )
                 elif _truthy(value):
                     active_risks.append(key)
+            risk_value = ",".join(active_risks) or "none"
             if active_risks:
                 review = _section(text, "Review")
                 if review is None or not _has_content(review):
@@ -1027,7 +1029,7 @@ class Checker:
                                 "tier1.review.%s" % _slug(key),
                                 "missing or unfilled: %s" % key,
                             )
-        self.summary["tier1"]["risk"] = ",".join(active_risks) or "none"
+        self.summary["tier1"]["risk"] = risk_value
 
         commit = _section(text, "Commit")
         commit_fields = _bullet_fields(commit) if commit is not None else {}
