@@ -9,10 +9,11 @@ Keep this file under `<repo>/.claude/ai/ledger.md`. It is the only recovery
 source after a session restart or compaction.
 
 `flow_check.py --phase delivery` reads `## Review provenance` and
-`## Review findings`; keep the bullet labels and table columns. The
-implementer and reviewer models must differ, and every finding must be
-verified before delivery. `--check-git` verifies commit hashes;
-`--check-review` reads the reviewer transcript and verifies its model.
+`## Review findings`; keep the bullet labels and table columns. Record both
+models; a different reviewer model is recommended when available but not
+required. Every finding must be verified before delivery. `--check-git`
+verifies commit hashes; `--check-review` reads the reviewer transcript and
+verifies it matches the recorded reviewer model.
 
 ## Tasks
 
@@ -37,13 +38,14 @@ Carry the plan's risk flag in the task name, e.g. `[data] import publish`.
 ## Review provenance
 
 - Implementer model / session: `<model / session id>`
-- Reviewer model / session: `<different model / new session id>`
+- Reviewer model / session: `<model / new session id>`
 - Reviewer agent / transcript: `<path to the reviewer subagent transcript>`
 - Review date: `<YYYY-MM-DD>`
 - Review input: `<branch diff + new files + baseline.md + plan.md>`
 
-Independent review means a separate context and a different model from the
-implementer. Record both here; same-model self-review does not satisfy the gate.
+Independent review means a separate context/session from the implementer.
+A different model is recommended when available but is not required; record
+both models here. Same-session self-review does not satisfy the gate.
 
 ## Review findings
 

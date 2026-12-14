@@ -2,6 +2,36 @@
 
 All notable changes to this project are documented here.
 
+## 0.9.0 - 2026-12-14
+
+### Changed
+
+- Review independence is now defined by a separate context/session and a
+  reviewer transcript, not by a different model. Single-model environments can
+  pass delivery gates; model diversity is recorded and recommended when
+  available.
+- `flow_check.py`: the same implementer/reviewer model is allowed instead of
+  failing; `--check-review` verifies the transcript exists and matches the
+  ledger reviewer model instead of requiring a different model.
+- `ai-subagent-dev` documents fallbacks when subagent tools or a second model
+  are unavailable.
+- `docs/ARCHITECTURE.md` distinguishes workflow gates from method-level
+  discipline; `ai-feature-flow` states the Tier 1 task-count guidance as
+  advisory (`通常 ≤4`), matching README and CONTRACTS.
+
+### Fixed
+
+- README eval example now uses `--case skill-routing/test-flow`, matching
+  `evals/README.md`.
+- `.gitignore` ignores local worktrees under `.claude/worktrees/`.
+
+### Tests
+
+- `FlowCheckTest` accepts same-model provenance and rejects a transcript that
+  does not match the ledger reviewer model.
+- `DocsConsistencyTest` checks skill lists, the release tag, and eval case
+  assets across README, INSTALL_TEST and the CLAUDE snippet.
+
 ## 0.8.0 - 2026-12-14
 
 ### Added

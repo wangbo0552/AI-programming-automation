@@ -1338,7 +1338,7 @@ Ship a small feature.
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_same_reviewer_model_fails(self):
+    def test_same_reviewer_model_is_allowed(self):
         self.write_all()
         self.write(
             "ledger.md",
@@ -1348,8 +1348,10 @@ Ship a small feature.
             ),
         )
         result = self.run_check()
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[PASS] ledger.provenance", result.stdout)
         self.assertIn("same model", result.stdout)
+        self.assertIn("allowed", result.stdout)
 
     def test_pending_reviewer_fails(self):
         self.write_all()
@@ -1636,7 +1638,25 @@ tier: 1
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("[PASS] ledger.review", result.stdout)
 
-    def test_check_review_rejects_same_model(self):
+    def test_check_review_accepts_same_model_in_separate_context(self):
+        self.write_all()
+        self.write(
+            "ledger.md",
+            self.LEDGER.replace(
+                "`sonnet / session-b`",
+                "`deepseek-flash / session-b`",
+            ),
+        )
+        (self.root / "tests" / "reviewer.jsonl").write_text(
+            '{"type": "assistant", "message": {"model": "deepseek-flash"}}\n',
+            encoding="utf-8",
+        )
+        result = self.run_check("--check-review")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[PASS] ledger.review", result.stdout)
+        self.assertIn("matches ledger reviewer model", result.stdout)
+
+    def test_check_review_rejects_transcript_model_mismatch(self):
         self.write_all()
         (self.root / "tests" / "reviewer.jsonl").write_text(
             '{"type": "assistant", "message": {"model": "deepseek-flash"}}\n',
@@ -1644,7 +1664,7 @@ tier: 1
         )
         result = self.run_check("--check-review")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("same model", result.stdout)
+        self.assertIn("does not match ledger reviewer model", result.stdout)
 
     def test_check_review_missing_transcript_fails(self):
         self.write_all()
@@ -2570,6 +2590,53 @@ class DocsConsistencyTest(unittest.TestCase):
             "只消费" in verify or "consumes" in verify.lower(),
             "ai-verify must state that it consumes, not re-runs, E2E evidence",
         )
+
+    def test_skill_lists_match_directories(self):
+        names = sorted(
+            path.parent.name for path in (ROOT / "skills").glob("*/SKILL.md")
+        )
+        self.assertEqual(len(names), 8)
+        for name in names:
+            for doc in (
+                "README.md",
+                "docs/INSTALL_TEST.md",
+                "templates/CLAUDE.snippet.md",
+            ):
+                text = (ROOT / doc).read_text(encoding="utf-8")
+                self.assertIn(name, text, "%s does not mention %s" % (doc, name))
+
+    def test_release_command_matches_plugin_version(self):
+        plugin = json.loads(
+            (ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+        )
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("git tag v%s" % plugin["version"], readme)
+
+    def test_eval_cases_have_assets_and_are_listed(self):
+        suite = ROOT / "evals" / "skill-routing"
+        cases = sorted(path.name for path in suite.iterdir() if path.is_dir())
+        self.assertEqual(len(cases), 12)
+        readme = (ROOT / "evals" / "README.md").read_text(encoding="utf-8")
+        for case in cases:
+            self.assertTrue((suite / case / "prompt.md").is_file(), case)
+            self.assertTrue(
+                (suite / case / "graders" / "criteria.md").is_file(), case
+            )
+            self.assertIn(case, readme, case)
+        self.assertIn("--case skill-routing/", readme)
+
+    def test_docs_allow_single_model_review(self):
+        for name in (
+            "README.md",
+            "docs/METHODOLOGY.md",
+            "docs/CONTRACTS.md",
+            "templates/CLAUDE.snippet.md",
+            "templates/ledger.md",
+            "templates/review-brief.md",
+        ):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertNotIn("模型必须不同", text, name)
+            self.assertNotIn("models must differ", text.lower(), name)
 
 
 if __name__ == "__main__":

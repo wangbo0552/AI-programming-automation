@@ -10,7 +10,7 @@ Modes:
   --phase plan      baseline and plan are structurally complete
   --phase delivery  additionally requires every plan task and manual acceptance
                     item to be closed, and the ledger review provenance/findings
-                    to be filled and independent
+                    to be filled; model diversity is recorded, not required
   --tier 1          validate tier1.md only (small changes)
   --status          print a compact "where am I / what next" summary
 
@@ -19,8 +19,8 @@ Tier 1 risk flags (data/concurrency/contract/security) require a filled
 
 Optional verification:
   --check-git       verify commit hashes in baseline.md and ledger.md exist
-  --check-review    read the reviewer transcript and verify it used a different
-                    model from the implementer
+  --check-review    read the reviewer transcript and verify it matches the
+                    ledger's recorded reviewer model
 
 Warnings do not fail the run unless --strict is given.
 Exit codes: 0 PASS, 1 FAIL, 2 usage/config. --status exits 0 when the
@@ -796,13 +796,14 @@ class Checker:
                 implementer_model
                 and reviewer_model
                 and _models_equivalent(implementer_model, reviewer_model)
+                and not provenance_failed
             ):
-                self.fail(
-                    "ledger.provenance.independent",
-                    "implementer and reviewer use the same model: %s"
-                    % implementer_model,
+                self.ok(
+                    "ledger.provenance",
+                    "implementer and reviewer use the same model: %s "
+                    "(allowed; independence relies on a separate context and "
+                    "reviewer transcript)" % implementer_model,
                 )
-                provenance_failed = True
             elif (
                 implementer_model
                 and reviewer_model
@@ -841,20 +842,26 @@ class Checker:
                                 "ledger.review",
                                 "cannot extract a model from %s" % path,
                             )
+                        elif not reviewer_model:
+                            self.fail(
+                                "ledger.review",
+                                "cannot compare transcript to a missing reviewer model",
+                            )
                         elif any(
-                            not _models_equivalent(implementer_model, model)
+                            _models_equivalent(reviewer_model, model)
                             for model in models
                         ):
                             self.ok(
                                 "ledger.review",
-                                "reviewer transcript model differs: %s"
+                                "reviewer transcript matches ledger reviewer model: %s"
                                 % ", ".join(sorted(models)),
                             )
                         else:
                             self.fail(
                                 "ledger.review",
-                                "reviewer transcript uses the same model: %s"
-                                % ", ".join(sorted(models)),
+                                "reviewer transcript model does not match ledger "
+                                "reviewer model %s: %s"
+                                % (reviewer_model, ", ".join(sorted(models))),
                             )
 
         findings = _section(text, "Review findings")
@@ -1160,7 +1167,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--check-review",
         action="store_true",
-        help="verify the reviewer transcript used a different model",
+        help="verify the reviewer transcript exists and matches the ledger reviewer model",
     )
     parser.add_argument(
         "--strict",

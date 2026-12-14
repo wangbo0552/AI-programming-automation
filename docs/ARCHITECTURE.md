@@ -25,9 +25,12 @@ artifacts     baseline.md, plan.md, ledger.md, tier1.md,
   `skills/ai-debug/references/`); those files belong to that skill and never
   change artifact schemas or gate semantics.
 - Workflow skills (`ai-feature-flow`, `ai-test-flow`, `ai-verify`,
-  `ai-risk-review`) own phase order, gates and artifacts. Method skills
-  (`ai-brainstorm`, `ai-tdd`, `ai-debug`, `ai-subagent-dev`) own techniques
-  and return results; they do not define tiers, gates or artifact schemas.
+  `ai-risk-review`) own phase order, artifact gates and delivery gates. Method
+  skills (`ai-brainstorm`, `ai-tdd`, `ai-debug`, `ai-subagent-dev`) own
+  techniques and technique-level discipline (for example, a failing test
+  before production code or a root cause before a fix) and may define local
+  handoff files; they do not define feature tiers, artifact schemas or
+  delivery gates.
 - Scripts do not import each other. They communicate through files, stdout
   and exit codes.
 - `init_workspace.sh` copies scripts into the target project; after that the

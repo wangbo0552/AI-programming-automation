@@ -13,6 +13,7 @@ Thumbs.db
 *.log
 reports/
 .claude-plugin/types/
+.claude/worktrees/
 __pycache__/
 *.pyc
 .pytest_cache/
