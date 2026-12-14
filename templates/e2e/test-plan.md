@@ -6,7 +6,7 @@ a written matrix is an exploration, not a repeatable test.
 ## Scope
 
 - Feature / build: `<name + version + commit>`
-- Tier: `T0 | T1 | T2`
+- Test level: `L0 | L1 | L2` (smoke / targeted / full E2E; not the feature tier)
 - In scope: `<...>`
 - Non-goals: `<...>`
 

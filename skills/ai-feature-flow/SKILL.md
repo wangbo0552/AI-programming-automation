@@ -1,6 +1,6 @@
 ---
 name: ai-feature-flow
-description: 用分级、门禁和账本编排一次非平凡软件变更；新功能、功能移植/迁移、跨模块重构、高风险修复优先使用。Orchestrate non-trivial changes with tiering, baseline contracts, planning, batched implementation, independent review and delivery gates; use for new features, ports, migrations, cross-module or high-risk work, not small single-module edits.
+description: 用分级、门禁和账本编排一次非平凡软件变更；Windows C++/Qt 桌面应用的新功能、功能移植、跨模块重构与高风险修复优先使用；不用于对已有功能做系统化测试（用 ai-test-flow）或仅需构建/测试证据（用 ai-verify）。Orchestrate non-trivial changes with tiering, baseline contracts, planning, batched implementation, independent review and delivery gates; use for new features, ports, cross-module or high-risk work on Windows C++/Qt desktop apps; not for testing an existing feature (use ai-test-flow) or evidence-only verification (use ai-verify).
 ---
 
 # AI Feature Flow
@@ -98,6 +98,7 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；新�
 - E2E 证据用 `scripts/e2e_report.py` 汇总；`fail(product)` 阻断交付，`blocked(environment)` 需指定负责人和下一步。
 - 只格式化改动行，确认没有范围外文件被修改。
 - 回填手工验收清单；未执行项写明原因与风险接受人。
+- 交付前运行 `.claude/ai/flow_check.py --phase delivery`，校验 `baseline.md`/`plan.md`/`ledger.md` 的计划完成度、评审来源与手工验收；`RESULT: FAIL` 时不得交付。
 - 提交建议按模块分组，提交前给用户预审。
 
 ### Phase 6 复盘
@@ -118,11 +119,13 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；新�
 - 颗粒度对齐：新代码与所在模块的函数/类颗粒度、抽象层级、命名风格一致。
 - 不顺手改既有行为；必要变化登记偏差。
 - 工件走文件：计划、brief、账本、评审报告、验证证据都落盘。
+- Tier 2 交付前 `flow_check.py --phase delivery` 必须 PASS；门禁不通过时不得声称可交付。
 - 检索优先代码智能工具；宽范围阅读派子代理，主会话只收结论；grep 只用于字面文本。
 
 ## 参考
 
 - `scripts/init_workspace.sh`
+- `scripts/flow_check.py`
 - `skills/ai-test-flow/SKILL.md`
 - `skills/ai-verify/SKILL.md`
 - `skills/ai-risk-review/SKILL.md`

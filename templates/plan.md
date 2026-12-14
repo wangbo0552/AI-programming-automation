@@ -4,6 +4,9 @@ Keep this file under `<repo>/.claude/ai/plan.md`. It is the Phase 1 output:
 freeze interfaces before implementation; later changes are recorded as
 deviations.
 
+`flow_check.py --phase delivery` reads the `## Tasks` table and the
+`## Manual acceptance` checklist; keep the columns and checkbox format.
+
 ## Goal
 
 `<one paragraph: the user-visible result>`

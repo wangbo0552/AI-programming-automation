@@ -3,7 +3,7 @@
 ## Scope
 
 - Feature / build: `<import/export feature + version + commit>`
-- Tier: `T1 | T2`
+- Test level: `L1 | L2`
 - Packages under test: `<ids, sizes, picture counts>`
 - In scope: `<import, export, duplicate, reference, merge, round-trip>`
 - Non-goals: `<...>`

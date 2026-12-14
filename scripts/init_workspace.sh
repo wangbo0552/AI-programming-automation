@@ -100,7 +100,7 @@ copy_file()
 
 STATUS=0
 for name in verify.sh behavior_diff.py format_changed.py session_metrics.py \
-    preflight.py e2e_report.py db_snapshot.py package_verify.py; do
+    preflight.py e2e_report.py db_snapshot.py package_verify.py flow_check.py; do
     copy_file "$SCRIPT_DIR/$name" "$WORK_DIR/$name" "$FORCE" || STATUS=1
 done
 copy_file \
@@ -113,7 +113,8 @@ if [ "$WITH_SKELETONS" -eq 1 ]; then
     done
 fi
 
-for name in verify.sh preflight.py e2e_report.py db_snapshot.py package_verify.py; do
+for name in verify.sh preflight.py e2e_report.py db_snapshot.py package_verify.py \
+    flow_check.py; do
     if [ -f "$WORK_DIR/$name" ]; then
         chmod +x "$WORK_DIR/$name" 2>/dev/null || true
     fi

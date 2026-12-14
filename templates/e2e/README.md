@@ -44,16 +44,27 @@ python .claude/ai/e2e_report.py \
     --evidence-dir .claude/ai/test-runs/<run>/evidence
 ```
 
-Exit codes: `0 PASS`, `1 FAIL`, `2 usage`, `3 BLOCKED(environment)`; an
-empty case list is `SKIP` (exit 3) unless `--allow-empty` is passed.
+Exit codes: `0 PASS`, `1 FAIL`, `2 usage`, `3 BLOCKED(environment)` or
+`SKIP`; an empty case list is `SKIP` (exit 3) unless `--allow-empty` is
+passed, and a run where no case passed is `SKIP` unless `--allow-all-skip`
+is passed.
+
+Test levels are `L0` smoke, `L1` targeted and `L2` full E2E. They are a
+different scale from the feature `Tier 0/1/2` in `ai-feature-flow`.
 
 ## Case statuses
+
+Results JSON may be UTF-8 with or without a BOM; PowerShell 5.1 output is
+accepted.
 
 - `pass`: expected result observed.
 - `fail`: product defect; must include expected vs actual and evidence.
 - `skip`: expected rejection, known limitation, or intentionally not run.
 - `blocked`: environment/permission/model/GPU issue. Use
   `classification: "environment"` and record the owner.
+
+When `classification` is omitted it is derived from the status:
+`blocked → environment`, `skip → expected`, `pass/fail → product`.
 
 A crash is a `fail(product)` unless the test is specifically about crash
 recovery. Capture the event log and any crash dump under `evidence/`.

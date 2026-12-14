@@ -60,6 +60,8 @@ flowchart TD
 
 拿不准按 Tier 2，但不要给 Tier 1 套完整仪式。
 
+测试深度是另一套刻度：L0 冒烟、L1 定向、L2 完整 E2E，详见 4.1 与 `docs/TESTING.md`。不要用 Tier 0/1/2 表示测试深度。
+
 ## 4. 阶段与门禁
 
 ```mermaid
@@ -83,7 +85,7 @@ flowchart LR
 | 2 实现 | 测试先行、每 3~4 任务批量评审、行为差异审计 | 账本 + 评审报告 | 当前任务测试不绿 → 不进下一任务 |
 | 3 终审 | 独立上下文 + 不同模型、按风险清单 | 风险发现清单 | Critical/Important 未处理 → 不交付 |
 | 4 审计 | 与主分支做行为差异、查调用方 | 行为变化矩阵 | 非预期变化回退或登记确认 |
-| 5 交付 | 全量构建与测试、UI 冒烟、行为/E2E 测试、验收回填 | 验证证据 + 提交建议 | 无实际输出 → 不得声称通过 |
+| 5 交付 | 全量构建与测试、UI 冒烟、行为/E2E 测试、验收回填、`flow_check.py --phase delivery` | 验证证据 + 提交建议 | 无实际输出 → 不得声称通过；flow_check FAIL → 不交付 |
 | 6 复盘 | 会话度量、缺陷归因 | 复盘记录 | 只沉淀跨会话结论 |
 
 ### 4.1 测试流程（ai-test-flow）
@@ -92,15 +94,15 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    T0["计划<br/>矩阵 · 预期失败"] --> T1["预检<br/>构建 · 权限 · 模型 · 数据"]
-    T1 --> T2["沙箱<br/>副本 · 备份 · 批准"]
-    T2 --> T3["执行<br/>等待 · 断言 · 崩溃检测"]
-    T3 --> T4["证据<br/>清单/哈希 · DB · UI · 日志"]
-    T4 --> T5["清理<br/>数据 · 进程 · 端口"]
-    T5 --> T6["报告<br/>PASS/FAIL/BLOCKED"]
+    P0["计划<br/>矩阵 · 预期失败"] --> P1["预检<br/>构建 · 权限 · 模型 · 数据"]
+    P1 --> P2["沙箱<br/>副本 · 备份 · 批准"]
+    P2 --> P3["执行<br/>等待 · 断言 · 崩溃检测"]
+    P3 --> P4["证据<br/>清单/哈希 · DB · UI · 日志"]
+    P4 --> P5["清理<br/>数据 · 进程 · 端口"]
+    P5 --> P6["报告<br/>PASS/FAIL/BLOCKED"]
 ```
 
-- 分级：T0 冒烟、T1 定向、T2 完整 E2E。
+- 测试层级：L0 冒烟、L1 定向、L2 完整 E2E。它衡量测试深度，不要与改动风险的 Tier 0/1/2 混用。
 - 证据金字塔：清单/哈希 → DB → UI → 事件日志。
 - 失败分类：`fail(product)`、`blocked(environment)`、`skip(expected)`；崩溃默认是产品失败。
 - 默认沙箱；就地测试必须有备份、恢复命令、风险接受人和清理步骤。
@@ -187,9 +189,11 @@ flowchart LR
 2. 运行 `bash scripts/init_workspace.sh <repo> --with-skeletons` 初始化 `.claude/ai/`（脚本、配置、本地 git 排除与 baseline/plan/ledger 骨架）。
 3. 编辑 `.claude/ai/workflow.env`，填写构建与测试命令。
 4. 把 `templates/CLAUDE.snippet.md` 的规则合并进项目 `CLAUDE.md`，保留项目专属部分。
-5. 先用一个 Tier 1 任务试点，再用一个 Tier 2 任务验证门禁。
+5. 先用一个 Tier 1 任务试点，再用一个 Tier 2 任务验证门禁；Tier 2 交付前运行 `python .claude/ai/flow_check.py --phase delivery`，确保计划、账本、评审来源与验收闭合。
 6. 用 `session_metrics.py`（含子代理转录）记录基线，按月复盘。
 
 ## 11. 边界
 
 这套方法解决的是流程、证据与上下文管理，不替代产品判断、领域知识和真实数据验证。所有规则都应在项目中按风险裁剪；门禁的价值来自被执行，而不是被抄写。
+
+默认适配 Windows C++/Qt 桌面项目，也可用于其他跨模块工作；数据迁移只是其中一个可选的测试场景，不是使用前提。

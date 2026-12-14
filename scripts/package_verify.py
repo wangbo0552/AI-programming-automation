@@ -101,7 +101,7 @@ def _load_manifest(path: Path) -> dict:
     if not path.is_file():
         raise ValueError("missing manifest: %s" % path)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
         raise ValueError("invalid manifest %s: %s" % (path, exc))
     if not isinstance(data, dict) or not isinstance(data.get("files"), list):
