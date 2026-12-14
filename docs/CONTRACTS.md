@@ -1,7 +1,7 @@
 # Contracts
 
 This file is the maintainers' single source of truth for the interfaces shared
-by the four skills, the scripts and the artifact templates. Skills remain
+by the skills, the scripts and the artifact templates. Skills remain
 self-contained at trigger time, but every shared constant below must match
 this file; update the contract, the code and the skills in one change.
 
@@ -172,9 +172,19 @@ JSON is UTF-8; readers accept an optional BOM (PowerShell 5.1 output).
 | `ai-test-flow` | test design, execution, evidence, cleanup | implementation; final delivery gate |
 | `ai-verify` | build/test evidence gate | E2E design/execution; full-branch risk review |
 | `ai-risk-review` | static risk checklist and findings | routine verification; implementing fixes |
+| `ai-debug` | failure diagnosis: reproduction, root cause, minimal fix, regression evidence | tiering/gates, E2E design/execution, delivery verification, branch risk review |
 
 The E2E handoff is: `ai-test-flow` produces `report.json` + `evidence/`;
 `ai-verify` consumes them; it does not re-design or re-run the suite.
+
+The debugging handoff is: `ai-feature-flow`, `ai-test-flow` and `ai-verify`
+hand off repeated or unclear failures to `ai-debug`; it returns a diagnosis
+report (symptom/reproduction, root cause with `file:line`, evidence, minimal
+fix, regression test/command). The calling flow remains responsible for
+tiers, gates and artifacts; the diagnosis is recorded in `tier1.md`,
+`ledger.md` or verification evidence as appropriate. `ai-debug` does not own
+test classification: `blocked(environment)` from `ai-test-flow` is not a
+product bug.
 
 ## 7. Change policy
 
@@ -183,6 +193,6 @@ artifact label, JSON field):
 
 1. Update this file.
 2. Update the script and its tests.
-3. Update the four skills and the templates that mention it.
+3. Update the affected skills and the templates that mention it.
 4. Update `templates/CLAUDE.snippet.md`, README and CHANGELOG.
 5. Run `bash scripts/check.sh`; contract and template tests must pass.

@@ -14,7 +14,7 @@
 
 | 类型 | 内容 |
 |---|---|
-| Skills | `ai-feature-flow`、`ai-test-flow`、`ai-verify`、`ai-risk-review` |
+| Skills | `ai-feature-flow`、`ai-debug`、`ai-test-flow`、`ai-verify`、`ai-risk-review` |
 | Scripts | `verify.sh`、`flow_check.py`、`doctor.py`、`project_profile.py`、`preflight.py`、`e2e_report.py`、`uia_to_cases.py`、`db_snapshot.py`、`package_verify.py`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py` |
 | Templates | `workflow.env.example`、`CLAUDE.snippet.md`、`tier1.md`、`ui-smoke/`、`e2e/`、`data-migration/`、个人测试体系 |
 | Docs | `docs/METHODOLOGY.md`、`docs/TESTING.md`、`docs/CONTRACTS.md`、`docs/ARCHITECTURE.md`、`docs/REFERENCE.md`，含 Mermaid 图解 |
@@ -36,7 +36,7 @@
 claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automation
 ```
 
-安装后，四个技能按描述按需加载；不会常驻上下文。
+安装后，五个技能按描述按需加载；不会常驻上下文。
 
 ## 快速开始
 
@@ -83,6 +83,19 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - Tier 2 交付前运行 `flow_check.py --phase delivery`（`--check-git --check-review` 校验 commit 与评审 transcript），Tier 1 用 `--tier 1`；计划、账本、评审来源或手工验收未闭合时阻断交付。
 
 触发示例：`用 ai-feature-flow 做这个跨模块功能`、`把参考项目的这个功能移植过来`、`实现这个新功能`。
+
+### `ai-debug`
+
+遇到 bug、测试失败、崩溃、flaky 或意外行为时，先复现并定位根因，再给出最小修复与回归证据。
+
+- 铁律：没有完成根因调查，不得提出修复方案或修改生产代码；
+- 四阶段：根因调查（完整错误、稳定复现、最近改动、多组件边界证据、回溯数据流）→ 模式分析 → 单假设最小验证 → 失败测试 + 最小修复 + 回归验证；
+- 一次只改一个变量；修复无效先回 Phase 1，连续 3 次修复无效时停止并质疑架构，与用户讨论后再继续；
+- 诊断报告契约：症状与复现、根因（含 `file:line`）、证据、影响范围、最小修复、回归测试与验证命令、未确认项；
+- 只负责诊断与验证修复：`ai-feature-flow` 保留 Tier/门禁/工件，`ai-test-flow` 保留测试设计与 `blocked(environment)` 分类，`ai-verify` 保留交付证据门禁，`ai-risk-review` 保留静态风险评审；
+- 按需参考：`references/root-cause-tracing.md`、`references/defense-in-depth.md`、`references/condition-based-waiting.md`。
+
+触发示例：`帮我排查这个崩溃的根因`、`按 ai-debug 查一下这个偶发失败的测试`。调试方法参考 Superpowers (MIT) `systematic-debugging` 的思路，按本插件的契约与 Windows C++/Qt 场景重写。
 
 ### `ai-test-flow`
 
@@ -220,6 +233,12 @@ GUI_SMOKE_CMD=""
 ├── .github/workflows/validate.yml
 ├── skills/
 │   ├── ai-feature-flow/SKILL.md
+│   ├── ai-debug/
+│   │   ├── SKILL.md
+│   │   └── references/
+│   │       ├── root-cause-tracing.md
+│   │       ├── defense-in-depth.md
+│   │       └── condition-based-waiting.md
 │   ├── ai-test-flow/SKILL.md
 │   ├── ai-verify/SKILL.md
 │   └── ai-risk-review/SKILL.md
@@ -296,8 +315,8 @@ claude plugin eval . --case test-flow --runs 1 --max-cost-usd 2 --no-publish --t
 发布版本：
 
 ```bash
-git tag v0.6.0
-git push origin v0.6.0
+git tag v0.7.0
+git push origin v0.7.0
 ```
 
 ## 安全与脱敏

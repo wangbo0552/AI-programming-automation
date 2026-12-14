@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here.
 
+## 0.7.0 - 2026-12-14
+
+### Added
+
+- `ai-debug` skill: systematic debugging workflow with four phases (root-cause investigation, pattern analysis, hypothesis testing, minimal fix with regression proof), red flags, rationalization checks and a diagnosis report contract (`file:line`, evidence, minimal fix, regression command).
+- `ai-debug` references: `root-cause-tracing.md`, `defense-in-depth.md`, `condition-based-waiting.md`.
+- `ai-feature-flow`, `ai-test-flow` and `ai-verify` hand repeated or unclear failures to `ai-debug`; the calling flow still owns tiers, gates, artifacts and test failure classification.
+- Eval case `skill-routing/debug`.
+
+### Changed
+
+- Version 0.7.0. Debugging method inspired by Superpowers (MIT) `systematic-debugging`, rewritten for this plugin's contracts and Windows C++/Qt context.
+- `templates/CLAUDE.snippet.md`, README, CONTRACTS, METHODOLOGY, ARCHITECTURE and INSTALL_TEST document `ai-debug` boundaries and handoffs.
+
+### Tests
+
+- `PluginManifestTest` expects five skills and checks the `ai-debug` skill, its references and the handoffs from the other skills.
+- `DocsConsistencyTest` includes `ai-debug` in the skill description boundary check.
+
 ## 0.6.0 - 2026-12-14
 
 ### Added
