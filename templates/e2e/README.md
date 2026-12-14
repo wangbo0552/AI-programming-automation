@@ -36,6 +36,11 @@ python .claude/ai/preflight.py \
     --json-out .claude/ai/test-runs/<run>/preflight.json
 
 # 2. execute the project harness; it writes cases.json and evidence/
+#    UI smoke: convert the uia_smoke.ps1 report first
+python .claude/ai/uia_to_cases.py \
+    --report .claude/ai/test-runs/<run>/evidence/uia-report.json \
+    --out .claude/ai/test-runs/<run>/cases.json \
+    --evidence .claude/ai/test-runs/<run>/evidence
 
 # 3. report
 python .claude/ai/e2e_report.py \

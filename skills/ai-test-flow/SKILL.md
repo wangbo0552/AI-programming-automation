@@ -91,6 +91,7 @@ python .claude/ai/preflight.py --config .claude/ai/preflight.json --json-out .cl
 ## Phase 3 执行
 
 - GUI：从 `templates/ui-smoke/` 起步；驱动支持 `wait_for`、`assert_text`、`expect_dialog`、`dismiss_dialog`、`process_alive`、`crash_check`。
+- UI 冒烟用 `-Report` 写出 step JSON，再用 `uia_to_cases.py` 转成 `cases.json`，最后交给 `e2e_report.py`。
 - 非 GUI：CLI/HTTP/SDK/DB 适配器，统一输出 step/assert 结果。
 - 每步设置超时；预期弹窗必须声明，不得用固定 sleep 猜。
 - 应用主窗口/进程消失立即判定崩溃，抓事件日志与转储。
@@ -138,8 +139,11 @@ launch/reset → navigate → act → read_state → assert → evidence → cle
 用 `e2e_report.py` 合并结果：
 
 ```bash
+python .claude/ai/uia_to_cases.py --report evidence/uia-report.json --out cases.json --evidence evidence/01-main.png
 python .claude/ai/e2e_report.py --results cases.json --out-dir .claude/ai/test-runs/<run> --evidence-dir evidence
 ```
+
+`uia_to_cases.py` 把 UI 冒烟步骤映射为 `pass/skip/fail`；报告整体 FAIL 但没有失败步骤时会补一条合成失败，避免把失败运行转成通过。
 
 退出码：`0 PASS`、`1 FAIL`、`2 usage`、`3 BLOCKED(env)` 或 `SKIP`。空用例默认 `SKIP`（退出 3），全部用例 skip 也默认 `SKIP`；确需空跑时加 `--allow-empty`，确需接受全 skip 时加 `--allow-all-skip`。报告必须区分：
 
@@ -172,6 +176,7 @@ python .claude/ai/e2e_report.py --results cases.json --out-dir .claude/ai/test-r
 
 - `scripts/preflight.py`
 - `scripts/e2e_report.py`
+- `scripts/uia_to_cases.py`
 - `scripts/db_snapshot.py`
 - `scripts/package_verify.py`
 - `templates/e2e/`

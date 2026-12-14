@@ -1,3 +1,8 @@
+---
+schema: 1
+artifact: ledger
+---
+
 # Ledger — `<task>`
 
 Keep this file under `<repo>/.claude/ai/ledger.md`. It is the only recovery
@@ -6,7 +11,8 @@ source after a session restart or compaction.
 `flow_check.py --phase delivery` reads `## Review provenance` and
 `## Review findings`; keep the bullet labels and table columns. The
 implementer and reviewer models must differ, and every finding must be
-verified before delivery.
+verified before delivery. `--check-git` verifies commit hashes;
+`--check-review` reads the reviewer transcript and verifies its model.
 
 ## Tasks
 
@@ -30,6 +36,7 @@ verified before delivery.
 
 - Implementer model / session: `<model / session id>`
 - Reviewer model / session: `<different model / new session id>`
+- Reviewer agent / transcript: `<path to the reviewer subagent transcript>`
 - Review date: `<YYYY-MM-DD>`
 - Review input: `<branch diff + new files + baseline.md + plan.md>`
 
@@ -44,10 +51,13 @@ implementer. Record both here; same-model self-review does not satisfy the gate.
 
 ## Metrics (Phase 6)
 
-- Builds per task: `<builds / tasks>`
+- Builds per task: `<builds / implementation tasks>`
 - Review findings per 1k changed lines: `<findings / kloc>`
 - Post-completion fix ratio: `<review+fix time / total time>`
 - Manual acceptance closure: `<executed / checklist items>`
+- Escaped defects: `<defects found after merge or in the next release>`
+- Tier 1 lead time: `<median hours from change start to delivery>`
+- Rework ratio: `<reopened tasks / total tasks>`
 - Token/cost note: `<tokens by model; cost-state missing if applicable>`
 
 ## Open items

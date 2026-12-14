@@ -1,3 +1,8 @@
+---
+schema: 1
+artifact: baseline
+---
+
 # Baseline — `<task>`
 
 Keep this file under `<repo>/.claude/ai/baseline.md`. It is the Phase 0 output:

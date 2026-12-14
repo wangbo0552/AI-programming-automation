@@ -6,7 +6,7 @@
 
 > 本仓库是公开的通用版本，刻意不包含任何具体项目的代码、文档、路径、凭据、内网地址或业务数据。项目专属适配请留在项目自己的仓库里。
 
-默认适配 Windows C++/Qt 桌面应用，也可用于其他跨模块项目；数据迁移只是其中一个可选的测试场景，不是使用前提。
+默认适配 Windows C++/Qt 桌面应用，也可用于其他跨模块项目；数据迁移只是其中一个可选的测试场景，不是使用前提。首次接入可用 `init_workspace.sh --profile cmake-qt|qmake-qt|msbuild-qt` 生成 C++/Qt 起始配置，再用 `doctor.py` 检查工作区。
 
 ## 这是什么
 
@@ -15,9 +15,9 @@
 | 类型 | 内容 |
 |---|---|
 | Skills | `ai-feature-flow`、`ai-test-flow`、`ai-verify`、`ai-risk-review` |
-| Scripts | `verify.sh`、`preflight.py`、`e2e_report.py`、`db_snapshot.py`、`package_verify.py`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py` |
-| Templates | `workflow.env.example`、`CLAUDE.snippet.md`、`ui-smoke/`、`e2e/`、`data-migration/`、个人测试体系 |
-| Docs | `docs/METHODOLOGY.md`、`docs/TESTING.md`，含 Mermaid 图解 |
+| Scripts | `verify.sh`、`flow_check.py`、`doctor.py`、`project_profile.py`、`preflight.py`、`e2e_report.py`、`uia_to_cases.py`、`db_snapshot.py`、`package_verify.py`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py` |
+| Templates | `workflow.env.example`、`CLAUDE.snippet.md`、`tier1.md`、`ui-smoke/`、`e2e/`、`data-migration/`、个人测试体系 |
+| Docs | `docs/METHODOLOGY.md`、`docs/TESTING.md`、`docs/CONTRACTS.md`、`docs/ARCHITECTURE.md`、`docs/REFERENCE.md`，含 Mermaid 图解 |
 | Marketplace | 仓库根目录同时是 marketplace，可直接安装 |
 
 设计目标只有一个：**让“完成”有证据，让“评审”有独立性，让长任务不再靠一个会话硬撑。**
@@ -44,14 +44,15 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
    ```bash
    git clone https://github.com/wangbo0552/AI-programming-automation.git
-   bash AI-programming-automation/scripts/init_workspace.sh /path/to/your/repo --with-skeletons
+   bash AI-programming-automation/scripts/init_workspace.sh /path/to/your/repo \
+       --with-skeletons --profile auto
    ```
 
-   脚本可重复执行：已有文件默认保留；`--force` 覆盖脚本，`--force-config` 覆盖 `workflow.env`，`--with-skeletons` 额外生成 `baseline.md`、`plan.md` 与 `ledger.md` 骨架。它只把生成的 `.claude/ai/` 加入仓库本地 git 排除，不会隐藏 `.claude/` 下的其他配置。
+   脚本可重复执行：已有文件默认保留；`--force` 覆盖脚本，`--force-config` 覆盖 `workflow.env`/`preflight.json`，`--with-skeletons` 额外生成 `baseline.md`、`plan.md`、`ledger.md` 与 `tier1.md` 骨架；`--profile cmake-qt|qmake-qt|msbuild-qt|generic` 生成对应的构建/测试命令；`--check` 对比工作区脚本与插件版本，报告缺失/过期。它只把生成的 `.claude/ai/` 加入仓库本地 git 排除，不会隐藏 `.claude/` 下的其他配置。
 
 2. 配置构建与测试命令：
 
-   编辑 `/path/to/your/repo/.claude/ai/workflow.env`，填入项目自己的构建命令和测试可执行文件。
+   编辑 `/path/to/your/repo/.claude/ai/workflow.env`，填入项目自己的构建命令、测试可执行文件或 `TEST_CMDS`。`--profile` 只是起点，target 名称仍要按项目调整。
 
 3. 合并规则片段：
 
@@ -65,7 +66,8 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
    配置好命令后应得到 `RESULT: PASS`；尚未配置任何步骤时会得到 `RESULT: SKIP`（退出码 3），不会被误报为通过。
 
-5. 先拿一个 Tier 1 任务试点，再用一个 Tier 2 任务验证整套门禁；Tier 2 交付前运行 `python .claude/ai/flow_check.py --phase delivery`。
+5. 先拿一个 Tier 1 任务试点（`tier1.md`），再用一个 Tier 2 任务验证整套门禁；交付前运行 `python .claude/ai/flow_check.py --phase delivery`，新会话先用 `--status` 恢复上下文。
+6. 用 `python .claude/ai/doctor.py` 检查工作区脚本、配置、git exclude 与可选工具；`--check` 可发现插件升级后的脚本漂移。
 
 ## 技能
 
@@ -74,9 +76,9 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 按风险分级编排一次非平凡变更：基线契约、计划、批量实现、独立终审、基线审计、验证与复盘。
 
 - Tier 0：问答/查代码/单行修改，直接做；
-- Tier 1：≤4 任务、单模块、无删除/并发/持久化，内联 + 定向验证；
+- Tier 1：≤4 任务、单模块、无删除/并发/持久化，内联 + 定向验证，用 `tier1.md` 记录；
 - Tier 2：跨模块、>4 任务、删除/恢复/锁/事务，走完整流程；
-- Tier 2 交付前运行 `flow_check.py --phase delivery`，计划、账本、评审来源或手工验收未闭合时阻断交付。
+- Tier 2 交付前运行 `flow_check.py --phase delivery`（`--check-git --check-review` 校验 commit 与评审 transcript），Tier 1 用 `--tier 1`；计划、账本、评审来源或手工验收未闭合时阻断交付。
 
 触发示例：`用 ai-feature-flow 做这个跨模块功能`、`把参考项目的这个功能移植过来`、`实现这个新功能`。
 
@@ -89,7 +91,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - 默认沙箱：复制数据库/存储，不直接操作生产数据；
 - 区分 `fail(product)`、`blocked(environment)`、`skip(expected)`；崩溃按产品失败处理；
 - 证据金字塔：清单/哈希 → DB → UI → 事件日志；
-- 桌面 GUI 从 `templates/ui-smoke/` 起步，支持等待、文本断言、预期弹窗、崩溃检测。
+- 桌面 GUI 从 `templates/ui-smoke/` 起步，支持等待、文本断言、预期弹窗、崩溃检测；`uia_to_cases.py` 把 `-Report` 的 step JSON 转成 `cases.json`，接入 `e2e_report.py`。
 
 触发示例：`用 ai-test-flow 测一下导入导出`、`验收这个迁移功能`、`回归一下桌面客户端`。
 
@@ -98,9 +100,9 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 在声称完成、修复或全绿之前，运行构建与测试并给出证据。
 
 - 没有运行输出，不得说“通过”；
-- 报告必须含命令、退出码、用例数/断言数；
+- 报告必须含命令、退出码、用例数/断言数；`verify.sh` 同时写 `summary-*.json`；
 - 已知红与新增失败分开处理；
-- Tier 2 交付前用 `flow_check.py --phase delivery` 校验计划、账本、评审来源与手工验收，FAIL 不得交付；
+- Tier 2 交付前用 `flow_check.py --phase delivery --check-git --check-review` 校验计划、账本、commit、评审来源与手工验收，FAIL 不得交付；Tier 1 用 `--tier 1`；
 - 改动触及界面渲染时补 UI 冒烟；Windows 原生客户端可从 `templates/ui-smoke/` 起步。
 
 触发示例：`按 ai-verify 验证一下`。
@@ -111,6 +113,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 - 独立上下文 + 与实现不同的模型；
 - 输入只给分支 diff、新增文件清单、基线契约与计划，不喂全仓；
+- 评审来源（模型/会话/reviewer transcript）写入账本，`flow_check --check-review` 可校验 transcript 模型确实不同；
 - 每条发现必须有 `file:line`、失败场景与修复建议；
 - 评审预算用可观测口径（覆盖文件 ≤ 20 个、发现 ≤ 15 条、列出未覆盖项）；第三方库内部与参考实现既有局限不计为本次缺陷；
 - 先验证发现，再修复。
@@ -121,13 +124,16 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 | 脚本 | 用途 |
 |---|---|
-| `scripts/init_workspace.sh` | 一次性初始化项目工作台：复制脚本、生成 `workflow.env`、写入本地 git 排除；`--with-skeletons` 同时生成 `baseline.md`/`plan.md`/`ledger.md` |
-| `scripts/verify.sh` | 配置驱动的构建/测试运行器，从仓库根执行并输出统一证据与退出码（0 PASS / 1 FAIL / 2 配置错误 / 3 SKIP） |
+| `scripts/init_workspace.sh` | 一次性初始化项目工作台：复制脚本、生成 `workflow.env`、写入本地 git 排除；`--with-skeletons` 生成 `baseline.md`/`plan.md`/`ledger.md`/`tier1.md`，`--profile` 生成 C++/Qt 起始配置，`--check` 报告脚本漂移 |
+| `scripts/project_profile.py` | 按 `CMakeLists.txt`/`*.pro`/`*.sln` 自动生成 `workflow.env` 与 `preflight.json` 起点 |
+| `scripts/verify.sh` | 配置驱动的构建/测试运行器，支持 `TEST_EXES`/`TEST_CMDS`，输出 Markdown + JSON 证据与退出码（0 PASS / 1 FAIL / 2 配置错误 / 3 SKIP） |
+| `scripts/doctor.py` | 检查工作区脚本、配置、git exclude、日志目录/数量、版本与可选工具（clang-format/PowerShell/shellcheck/claude）；`--prune-logs <days>` 清理旧日志 |
 | `scripts/preflight.py` | 测试环境预检：文件/磁盘/写权限/SQLite 写探针/构建新鲜度/进程/端口/命令/环境变量/提权级别 |
 | `scripts/e2e_report.py` | 合并用例结果与证据为 `report.md`/`report.json`，区分产品失败、预期跳过与环境阻塞；全 skip 默认 `SKIP`，不冒充 PASS |
+| `scripts/uia_to_cases.py` | 把 `uia_smoke.ps1 -Report` 的 step JSON 转成 `cases.json`；整体 FAIL 但无失败步骤时补合成失败 |
 | `scripts/db_snapshot.py` | SQLite 快照与 diff（行数、摘要、可选全行增删） |
 | `scripts/package_verify.py` | 文件包的 SHA-256 清单生成与校验 |
-| `scripts/flow_check.py` | 交付门禁：校验 `baseline.md`/`plan.md`/`ledger.md` 的基线字段、计划完成度、评审独立性与手工验收 |
+| `scripts/flow_check.py` | 交付门禁：校验 `baseline.md`/`plan.md`/`ledger.md` 或 `tier1.md`；`--status` 给下一步，`--check-git` 校验 commit，`--check-review` 校验 reviewer transcript |
 | `scripts/check.sh` | 本地与 CI 共用的单一检查入口 |
 | `scripts/behavior_diff.py` | 与主分支的差异审计：公共 API、测试、文档、大改动、共享文件 |
 | `scripts/format_changed.py` | 只格式化 git 改动行（含暂存区与 `--base` 分支差异），避免全仓重排 |
@@ -140,12 +146,15 @@ BUILD_LIB_CMD=""
 BUILD_APP_CMD=""
 BUILD_TESTS_CMD=""
 TEST_EXES=()
+TEST_CMDS=()
 TEST_RESULT_REGEX="test cases:|assertions:"
+TEST_CASES_REGEX="test cases:[[:space:]]*([0-9]+)"
+TEST_ASSERTIONS_REGEX="assertions:[[:space:]]*([0-9]+)"
 ERROR_PATTERN="error (C|LNK|MSB)[0-9]+|error:|错误"
 GUI_SMOKE_CMD=""
 ```
 
-没有任何已配置步骤被执行时，`verify.sh` 报告 `RESULT: SKIP` 并以 3 退出；只有实际执行了至少一个步骤才会出现 `RESULT: PASS`。确需空跑时加 `--allow-empty`。每次运行会在 `.claude/ai/logs/summary-*.md` 写入汇总证据。
+没有任何已配置步骤被执行时，`verify.sh` 报告 `RESULT: SKIP` 并以 3 退出；只有实际执行了至少一个步骤才会出现 `RESULT: PASS`。确需空跑时加 `--allow-empty`。每次运行在 `.claude/ai/logs/` 写入 `summary-*.md` 与 `summary-*.json`；JSON 含每步命令、退出码、日志、用例数与断言数，可用 `--json-out` 指定路径。
 
 `behavior_diff.py` 的 `public-api`/`test`/`header` 默认值面向 C/C++ 布局，可用 `--include-dir`、`--test-prefix`、`--large-threshold` 覆盖。
 
@@ -159,7 +168,8 @@ GUI_SMOKE_CMD=""
 | `templates/plan.md` | Phase 1 计划骨架：目标、冻结接口、任务与验收 |
 | `templates/review-brief.md` | 独立评审 brief：输入裁剪、两阶段评审、预算与严重度门禁 |
 | `templates/port-task-brief.md` | 移植/克隆任务 brief：参考清单、复制 + 定向 diff、保真检查表 |
-| `templates/ledger.md` | 账本骨架：任务、偏差、评审来源与发现、Phase 6 四项指标 |
+| `templates/tier1.md` | Tier 1 快车道：变更、定向验证、风险/回滚与 commit |
+| `templates/ledger.md` | 账本骨架：任务、偏差、评审来源（含 reviewer transcript）与发现、Phase 6 指标 |
 | `templates/ui-smoke/` | Windows UIA 冒烟/行为驱动（等待、文本断言、预期弹窗、崩溃检测、失败截图、JSON 报告） |
 | `templates/e2e/` | E2E 测试计划、用例结果格式、预检配置与 run 目录约定 |
 | `templates/data-migration/` | 迁移测试 playbook：包清单/哈希、DB 快照、重复/引用冲突/往返/分析阻塞 |
@@ -173,7 +183,7 @@ GUI_SMOKE_CMD=""
 
 ## 方法论
 
-完整说明见 [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md)，包含：
+完整说明见 [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md)，接口与共享常量见 [`docs/CONTRACTS.md`](docs/CONTRACTS.md)，分层说明见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)，CLI/JSON 参考见 [`docs/REFERENCE.md`](docs/REFERENCE.md)。METHODOLOGY 包含：
 
 - 三层结构：策略 / 方法 / 执行；
 - 分级决策树；
@@ -189,7 +199,8 @@ GUI_SMOKE_CMD=""
 ## 设计原则
 
 - **分级**：小改动不套重流程，高风险改动不省门禁。
-- **门禁**：基线、接口冻结、测试证据、独立终审、交付验证。
+- **门禁**：基线、接口冻结、测试证据、独立终审、交付验证；能脚本化的门禁就脚本化。
+- **契约**：退出码、分级、失败分类、工件字段集中在 `docs/CONTRACTS.md`，脚本与技能共同遵守。
 - **证据**：工件走文件；没有落盘的证据等同于没有发生。
 - **账本**：任务、commit、测试证据、裁决、偏差，跨会话可恢复。
 - **会话预算**：单会话超过成本/轮次/上下文阈值就落账本、换会话。
@@ -219,6 +230,9 @@ GUI_SMOKE_CMD=""
 │   ├── db_snapshot.py
 │   ├── package_verify.py
 │   ├── flow_check.py
+│   ├── doctor.py
+│   ├── uia_to_cases.py
+│   ├── project_profile.py
 │   ├── behavior_diff.py
 │   ├── format_changed.py
 │   └── session_metrics.py
@@ -227,19 +241,26 @@ GUI_SMOKE_CMD=""
 │   ├── CLAUDE.snippet.md
 │   ├── baseline.md
 │   ├── plan.md
+│   ├── ledger.md
+│   ├── tier1.md
 │   ├── review-brief.md
 │   ├── port-task-brief.md
-│   ├── ledger.md
 │   ├── ui-smoke/
 │   ├── e2e/
 │   ├── data-migration/
 │   └── personal-test/
+├── evals/
+│   └── skill-routing/
 ├── examples/minimal/
 ├── tests/
 │   └── test_scripts.py
 ├── docs/
 │   ├── METHODOLOGY.md
-│   └── TESTING.md
+│   ├── TESTING.md
+│   ├── CONTRACTS.md
+│   ├── ARCHITECTURE.md
+│   ├── REFERENCE.md
+│   └── INSTALL_TEST.md
 ├── CHANGELOG.md
 └── LICENSE
 ```
@@ -260,13 +281,21 @@ python -m unittest discover -s tests -v -k VerifyShTest
 
 CI 在 push 与 PR 时运行同一入口（Ubuntu Python 3.10/3.12 矩阵 + Windows 任务）：`.github/workflows/validate.yml`。
 
+技能路由评测（可选，会启动真实 Claude 子进程并消耗额度）：
+
+```bash
+claude plugin eval . --case test-flow --runs 1 --max-cost-usd 2 --no-publish --trust-plugin
+```
+
+完整用例与说明见 [`evals/README.md`](evals/README.md)。
+
 端到端安装验证（推送后执行）见 [`docs/INSTALL_TEST.md`](docs/INSTALL_TEST.md)。
 
 发布版本：
 
 ```bash
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 ## 安全与脱敏

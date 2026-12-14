@@ -5,6 +5,14 @@ reference-in-place and round-trip tests. It is a playbook, not a runner:
 project-specific package formats and storage layouts belong in the product
 repository's test adapter, not in this public plugin.
 
+## Files
+
+| File | Purpose |
+|---|---|
+| `README.md` | this playbook |
+| `test-plan.example.md` | migration test plan skeleton |
+| `cases.example.json` | import/export/round-trip case results consumed by `e2e_report.py` |
+
 ## Test layers
 
 1. **Artifact**: manifests, required fields, version, sizes, SHA-256.

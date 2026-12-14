@@ -9,6 +9,11 @@ The runner is intentionally small: it gives the AI workflow a stable
 entry without modifying the product repository's tests or adding hooks to
 production code.
 
+This directory is an independent example for a personal suite outside the
+product repository. For repo build/test evidence, use `.claude/ai/verify.sh`
+(including `TEST_CMDS` and `summary-*.json`); do not evolve two runners in
+parallel unless the personal suite genuinely needs its own lifecycle.
+
 ## Why
 
 Product repositories often have slow or incomplete test entry points. A

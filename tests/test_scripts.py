@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -126,6 +127,40 @@ class VerifyShTest(unittest.TestCase):
         result = run(["bash", str(self.script), "full"], self.root)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("RESULT: FAIL", result.stdout)
+
+    def test_test_cmds_and_counts(self):
+        self.config.write_text(
+            "TEST_EXES=()\n"
+            'TEST_CMDS=("printf \'test cases: 3\\nassertions: 7\\n\'")\n',
+            encoding="utf-8",
+        )
+        result = run(["bash", str(self.script), "quick"], self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        logs = self.root / ".claude" / "ai" / "logs"
+        jsons = sorted(logs.glob("summary-*.json"))
+        self.assertEqual(len(jsons), 1, result.stdout)
+        data = json.loads(jsons[0].read_text(encoding="utf-8"))
+        self.assertEqual(data["status"], "PASS")
+        self.assertEqual(data["totals"]["cases"], 3)
+        self.assertEqual(data["totals"]["assertions"], 7)
+        self.assertEqual(data["steps"][0]["name"], "test-cmd-1")
+        self.assertIn("test cases: 3", result.stdout)
+        self.assertIn("assertions: 7", result.stdout)
+
+    def test_json_out_and_failure_recorded(self):
+        self.config.write_text(
+            'BUILD_LIB_CMD="false"\nTEST_EXES=()\n', encoding="utf-8"
+        )
+        out = self.root / "out.json"
+        result = run(
+            ["bash", str(self.script), "lib", "--json-out", str(out)],
+            self.root,
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(data["status"], "FAIL")
+        self.assertEqual(data["steps"][0]["exit"], 1)
+        self.assertEqual(data["steps"][0]["name"], "lib")
 
 
 class BehaviorDiffTest(unittest.TestCase):
@@ -396,7 +431,12 @@ class PluginManifestTest(unittest.TestCase):
             ROOT / "templates" / "e2e" / "cases.example.json",
             ROOT / "templates" / "e2e" / "preflight.example.json",
             ROOT / "templates" / "data-migration" / "README.md",
+            ROOT / "templates" / "data-migration" / "cases.example.json",
+            ROOT / "templates" / "tier1.md",
+            ROOT / "scripts" / "uia_to_cases.py",
+            ROOT / "scripts" / "doctor.py",
             ROOT / "docs" / "TESTING.md",
+            ROOT / "docs" / "CONTRACTS.md",
         ]
         for path in assets:
             self.assertTrue(path.is_file(), path)
@@ -445,7 +485,10 @@ class InitWorkspaceTest(unittest.TestCase):
             "db_snapshot.py",
             "package_verify.py",
             "flow_check.py",
+            "doctor.py",
+            "uia_to_cases.py",
             "workflow.env",
+            "VERSION",
         ):
             self.assertTrue((work / name).is_file(), name)
         lines = (self.root / ".git" / "info" / "exclude").read_text(
@@ -512,7 +555,7 @@ class InitWorkspaceTest(unittest.TestCase):
         result = self.run_init(str(self.root), "--with-skeletons")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         work = self.root / ".claude" / "ai"
-        for name in ("baseline.md", "plan.md", "ledger.md"):
+        for name in ("baseline.md", "plan.md", "ledger.md", "tier1.md"):
             self.assertTrue((work / name).is_file(), name)
 
         ledger = work / "ledger.md"
@@ -520,6 +563,56 @@ class InitWorkspaceTest(unittest.TestCase):
         result = self.run_init(str(self.root), "--with-skeletons")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(ledger.read_text(encoding="utf-8"), "# custom ledger\n")
+
+    def test_profile_cmake_qt(self):
+        (self.root / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.20)\n", encoding="utf-8"
+        )
+        result = self.run_init(str(self.root), "--profile", "cmake-qt")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        work = self.root / ".claude" / "ai"
+        env_text = (work / "workflow.env").read_text(encoding="utf-8")
+        self.assertIn("cmake --build", env_text)
+        self.assertIn("ctest", env_text)
+        preflight = json.loads(
+            (work / "preflight.json").read_text(encoding="utf-8")
+        )
+        self.assertTrue(preflight["checks"])
+
+    def test_profile_keeps_existing_config(self):
+        work = self.root / ".claude" / "ai"
+        work.mkdir(parents=True)
+        config = work / "workflow.env"
+        config.write_text("# custom\n", encoding="utf-8")
+        result = self.run_init(str(self.root), "--profile", "cmake-qt")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(config.read_text(encoding="utf-8"), "# custom\n")
+        result = self.run_init(
+            str(self.root), "--profile", "cmake-qt", "--force-config"
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("cmake --build", config.read_text(encoding="utf-8"))
+
+    def test_profile_unknown_exits_2(self):
+        result = self.run_init(str(self.root), "--profile", "nope")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_check_reports_outdated(self):
+        self.assertEqual(self.run_init(str(self.root)).returncode, 0)
+        script = self.root / ".claude" / "ai" / "verify.sh"
+        script.write_text(
+            script.read_text(encoding="utf-8") + "\n# local edit\n",
+            encoding="utf-8",
+        )
+        result = self.run_init(str(self.root), "--check")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("[outdated] verify.sh", result.stdout)
+
+    def test_check_clean(self):
+        self.assertEqual(self.run_init(str(self.root)).returncode, 0)
+        result = self.run_init(str(self.root), "--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
 
 
 class PreflightTest(unittest.TestCase):
@@ -844,6 +937,12 @@ class E2EReportTest(unittest.TestCase):
 class FlowCheckTest(unittest.TestCase):
     BASELINE = """# Baseline - test
 
+## Repository state
+
+- Base ref / commit: `origin/main @ abc1234`
+- Worktree clean: yes
+- Branch: `feat/test`
+
 ## Baseline verification
 
 - Command: `bash scripts/check.sh`
@@ -922,6 +1021,7 @@ Ship a small feature.
 
 - Implementer model / session: `deepseek-flash / session-a`
 - Reviewer model / session: `sonnet / session-b`
+- Reviewer agent / transcript: `tests/reviewer.jsonl`
 - Review date: `2026-12-14`
 - Review input: `branch diff + baseline.md + plan.md`
 
@@ -955,6 +1055,12 @@ Ship a small feature.
         logs = self.work / "logs"
         logs.mkdir()
         (logs / "baseline-check.log").write_text("PASS\n", encoding="utf-8")
+        reviewer_dir = self.root / "tests"
+        reviewer_dir.mkdir()
+        (reviewer_dir / "reviewer.jsonl").write_text(
+            '{"type": "assistant", "message": {"model": "claude-sonnet-4-5"}}\n',
+            encoding="utf-8",
+        )
         self.script = ROOT / "scripts" / "flow_check.py"
 
     def write(self, name, text):
@@ -1126,6 +1232,575 @@ Ship a small feature.
         )
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_missing_schema_warns(self):
+        self.write_all()
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[WARN] plan.schema", result.stdout)
+
+    def test_wrong_schema_fails(self):
+        self.write_all()
+        self.write(
+            "plan.md",
+            "---\nschema: 99\nartifact: plan\n---\n" + self.PLAN,
+        )
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("unsupported schema", result.stdout)
+
+    def test_status_reports_next_action(self):
+        self.write_all()
+        self.write(
+            "plan.md",
+            self.PLAN.replace(
+                "| 2 | Add regression test | `python -m unittest` | done |",
+                "| 2 | Add regression test | `python -m unittest` | todo |",
+            ),
+        )
+        result = self.run_check("--status")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("delivery: NOT READY", result.stdout)
+        self.assertIn("plan: 1/2 done", result.stdout)
+        self.assertIn("not done", result.stdout)
+
+    def test_tier1_complete_passes(self):
+        self.write(
+            "tier1.md",
+            """---
+schema: 1
+artifact: tier1
+tier: 1
+---
+
+## Change
+
+- What: small fix
+- Why: fix a typo
+- Files: `src/main.cpp`
+
+## Targeted verification
+
+- Command: `bash scripts/check.sh`
+- Exit code: `0`
+- Cases / assertions: `1 / 1`
+- Log path: `.claude/ai/logs/baseline-check.log`
+
+## Risk / rollback
+
+- Risk: none
+- Rollback: revert
+
+## Commit
+
+- Commit: `abc1234`
+""",
+        )
+        result = self.run_check("--tier", "1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_status_autodetects_tier1(self):
+        (self.work / "tier1.md").write_text(
+            """---
+schema: 1
+artifact: tier1
+tier: 1
+---
+
+## Change
+
+- What: small fix
+
+## Targeted verification
+
+- Command: `true`
+- Exit code: `0`
+- Cases / assertions: `1 / 1`
+- Log path: `.claude/ai/logs/baseline-check.log`
+
+## Commit
+
+- Commit: `abc1234`
+""",
+            encoding="utf-8",
+        )
+        result = self.run_check("--status")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("tier: 1", result.stdout)
+        self.assertIn("tier1: exit 0", result.stdout)
+
+    def test_tier1_missing_command_fails(self):
+        self.write(
+            "tier1.md",
+            """---
+schema: 1
+artifact: tier1
+tier: 1
+---
+
+## Change
+
+- What: small fix
+- Why: fix a typo
+
+## Targeted verification
+
+- Command: `<command>`
+- Exit code: `0`
+- Cases / assertions: `1 / 1`
+- Log path: `.claude/ai/logs/baseline-check.log`
+
+## Risk / rollback
+
+- Risk: none
+- Rollback: revert
+
+## Commit
+
+- Commit: `abc1234`
+""",
+        )
+        result = self.run_check("--tier", "1")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("missing or unfilled: command", result.stdout)
+
+    def git(self, *args):
+        return run(["git", *args], self.root)
+
+    def test_check_git_verifies_commits(self):
+        self.assertEqual(self.git("init", "-q").returncode, 0)
+        self.assertEqual(
+            self.git(
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "user.name=test",
+                "commit",
+                "--allow-empty",
+                "-m",
+                "init",
+                "-q",
+            ).returncode,
+            0,
+        )
+        sha = self.git("rev-parse", "--short", "HEAD").stdout.strip()
+        self.write_all()
+        self.write("baseline.md", self.BASELINE.replace("abc1234", sha))
+        self.write("ledger.md", self.LEDGER.replace("abc1234", sha))
+        result = self.run_check("--check-git")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[PASS] ledger.commits", result.stdout)
+        self.assertIn("[PASS] baseline.base_commit", result.stdout)
+
+        self.write("baseline.md", self.BASELINE.replace("abc1234", "deadbee"))
+        self.write("ledger.md", self.LEDGER.replace("abc1234", "deadbee"))
+        result = self.run_check("--check-git")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("commit not found", result.stdout)
+
+    def test_check_review_accepts_different_model(self):
+        self.write_all()
+        result = self.run_check("--check-review")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[PASS] ledger.review", result.stdout)
+
+    def test_check_review_rejects_same_model(self):
+        self.write_all()
+        (self.root / "tests" / "reviewer.jsonl").write_text(
+            '{"type": "assistant", "message": {"model": "deepseek-flash"}}\n',
+            encoding="utf-8",
+        )
+        result = self.run_check("--check-review")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("same model", result.stdout)
+
+    def test_check_review_missing_transcript_fails(self):
+        self.write_all()
+        (self.root / "tests" / "reviewer.jsonl").unlink()
+        result = self.run_check("--check-review")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("not found", result.stdout)
+
+
+class TemplateContractTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.work = self.root / ".claude" / "ai"
+        self.work.mkdir(parents=True)
+        (self.work / "logs").mkdir()
+        (self.work / "logs" / "baseline-check.log").write_text(
+            "PASS\n", encoding="utf-8"
+        )
+        self.script = ROOT / "scripts" / "flow_check.py"
+
+    def copy_templates(self):
+        for name in ("baseline.md", "plan.md", "ledger.md"):
+            shutil.copyfile(ROOT / "templates" / name, self.work / name)
+
+    def run_check(self):
+        return run(
+            [PYTHON, str(self.script), "--dir", str(self.work)],
+            self.root,
+        )
+
+    def fill_templates(self):
+        baseline = (ROOT / "templates" / "baseline.md").read_text(
+            encoding="utf-8"
+        )
+        plan = (ROOT / "templates" / "plan.md").read_text(encoding="utf-8")
+        ledger = (ROOT / "templates" / "ledger.md").read_text(encoding="utf-8")
+
+        plan = plan.replace(
+            "| 1 | `<task>` | `<command>` | `<todo/doing/done>` |",
+            "| 1 | Add feature | `check.sh` | done |",
+        ).replace("- [ ] ", "- [x] ")
+        ledger = ledger.replace(
+            "| 1 | `<task>` | `<sha>` | `<command + result>` | "
+            "`<todo/doing/done>` |",
+            "| 1 | Add feature | `—` | `check.sh OK` | done |",
+        ).replace(
+            "| 1 | `<path:line summary>` | `<Critical/Important/Minor>` | "
+            "`<yes/no + evidence>` | `<fixed/accepted/rolled back>` |",
+            "| 1 | `src/file.cpp:10` issue | Important | self-test | fixed |",
+        )
+
+        baseline = re.sub(r"<[^<>]*>", "filled", baseline)
+        plan = re.sub(r"<[^<>]*>", "filled", plan)
+        ledger = re.sub(r"<[^<>]*>", "filled", ledger)
+
+        baseline = baseline.replace(
+            "- Exit code: `filled`", "- Exit code: `0`"
+        ).replace(
+            "- Cases / assertions: `filled`", "- Cases / assertions: `1 / 1`"
+        ).replace(
+            "- Log path: `filled`",
+            "- Log path: `.claude/ai/logs/baseline-check.log`",
+        )
+        ledger = ledger.replace(
+            "- Implementer model / session: `filled`",
+            "- Implementer model / session: `deepseek-flash / s1`",
+        ).replace(
+            "- Reviewer model / session: `filled`",
+            "- Reviewer model / session: `sonnet / s2`",
+        ).replace(
+            "- Reviewer agent / transcript: `filled`",
+            "- Reviewer agent / transcript: `tests/reviewer.jsonl`",
+        ).replace(
+            "- Review date: `filled`", "- Review date: `2026-12-14`"
+        )
+
+        (self.work / "baseline.md").write_text(baseline, encoding="utf-8")
+        (self.work / "plan.md").write_text(plan, encoding="utf-8")
+        (self.work / "ledger.md").write_text(ledger, encoding="utf-8")
+
+    def test_raw_templates_fail(self):
+        self.copy_templates()
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("RESULT: FAIL", result.stdout)
+
+    def test_filled_templates_pass(self):
+        self.fill_templates()
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+
+    def test_templates_have_schema_frontmatter(self):
+        for name, artifact in (
+            ("baseline.md", "baseline"),
+            ("plan.md", "plan"),
+            ("ledger.md", "ledger"),
+            ("tier1.md", "tier1"),
+        ):
+            text = (ROOT / "templates" / name).read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("---"), name)
+            self.assertIn("schema: 1", text, name)
+            self.assertIn("artifact: %s" % artifact, text, name)
+
+
+class ProjectProfileTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.script = ROOT / "scripts" / "project_profile.py"
+
+    def run_profile(self, *args):
+        return run(
+            [
+                PYTHON,
+                str(self.script),
+                "--root",
+                str(self.root),
+                "--out-env",
+                str(self.root / "workflow.env"),
+                *args,
+            ],
+            self.root,
+        )
+
+    def env_text(self):
+        return (self.root / "workflow.env").read_text(encoding="utf-8")
+
+    def source_env(self):
+        return run(
+            [
+                "bash",
+                "-c",
+                'source ./workflow.env; printf "%s\\n%s\\n" '
+                '"$BUILD_LIB_CMD" "${TEST_CMDS[0]:-}"',
+            ],
+            self.root,
+        )
+
+    def test_auto_detects_cmake(self):
+        (self.root / "CMakeLists.txt").write_text("project(x)\n", encoding="utf-8")
+        result = self.run_profile()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("profile: cmake-qt", result.stdout)
+        self.assertIn("cmake --build", self.env_text())
+        self.assertIn("ctest", self.env_text())
+        sourced = self.source_env()
+        self.assertEqual(sourced.returncode, 0, sourced.stderr)
+        self.assertIn("cmake --build", sourced.stdout)
+        self.assertIn("ctest", sourced.stdout)
+
+    def test_auto_detects_qmake(self):
+        (self.root / "app.pro").write_text("TEMPLATE = app\n", encoding="utf-8")
+        result = self.run_profile()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("profile: qmake-qt", result.stdout)
+        self.assertIn("qmake", self.env_text())
+
+    def test_auto_detects_msbuild(self):
+        (self.root / "app.sln").write_text("Microsoft Visual Studio\n", encoding="utf-8")
+        result = self.run_profile()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("profile: msbuild-qt", result.stdout)
+        self.assertIn("msbuild", self.env_text())
+        self.assertIn("app.sln", self.env_text())
+        sourced = self.source_env()
+        self.assertEqual(sourced.returncode, 0, sourced.stderr)
+        self.assertIn("msbuild", sourced.stdout)
+        self.assertIn('app.sln', sourced.stdout)
+
+    def test_generic_when_unknown(self):
+        result = self.run_profile()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("profile: generic", result.stdout)
+        self.assertIn('BUILD_LIB_CMD=""', self.env_text())
+
+    def test_preflight_json(self):
+        (self.root / "CMakeLists.txt").write_text("project(x)\n", encoding="utf-8")
+        out = self.root / "preflight.json"
+        result = self.run_profile("--out-preflight", str(out))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        ids = [item["id"] for item in data["checks"]]
+        self.assertIn("workspace-writable", ids)
+        self.assertIn("cmake", ids)
+
+    def test_unknown_profile_exits_2(self):
+        result = self.run_profile("--profile", "nope")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+
+class DoctorTest(unittest.TestCase):
+    REQUIRED = (
+        "verify.sh",
+        "preflight.py",
+        "e2e_report.py",
+        "db_snapshot.py",
+        "package_verify.py",
+        "flow_check.py",
+        "doctor.py",
+        "uia_to_cases.py",
+    )
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.work = self.root / ".claude" / "ai"
+        self.work.mkdir(parents=True)
+        (self.work / "logs").mkdir()
+        (self.work / "workflow.env").write_text(
+            'BUILD_LIB_CMD="cmake --build build"\n', encoding="utf-8"
+        )
+        (self.work / "VERSION").write_text("0.4.0\n", encoding="utf-8")
+        for name in self.REQUIRED:
+            (self.work / name).write_text("", encoding="utf-8")
+        self.script = ROOT / "scripts" / "doctor.py"
+        self.assertEqual(
+            run(["git", "init", "-q"], self.root).returncode, 0
+        )
+        exclude = self.root / ".git" / "info" / "exclude"
+        exclude.write_text(".claude/ai/\n", encoding="utf-8")
+
+    def run_doctor(self, *args):
+        return run(
+            [PYTHON, str(self.script), "--root", str(self.root), *args],
+            self.root,
+        )
+
+    def test_healthy_workspace_passes(self):
+        result = self.run_doctor()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[PASS] script.flow_check.py", result.stdout)
+        self.assertIn("[PASS] git-exclude", result.stdout)
+
+    def test_missing_script_fails(self):
+        (self.work / "flow_check.py").unlink()
+        result = self.run_doctor()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("missing", result.stdout)
+
+    def test_empty_config_warns(self):
+        (self.work / "workflow.env").write_text("", encoding="utf-8")
+        result = self.run_doctor()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[WARN] config", result.stdout)
+        strict = self.run_doctor("--strict")
+        self.assertEqual(strict.returncode, 1, strict.stdout + strict.stderr)
+
+    def test_regex_only_config_warns(self):
+        (self.work / "workflow.env").write_text(
+            'TEST_RESULT_REGEX="test cases:"\n'
+            'TEST_CASES_REGEX="test cases:[0-9]+"\n',
+            encoding="utf-8",
+        )
+        result = self.run_doctor()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[WARN] config", result.stdout)
+
+    def test_missing_exclude_warns(self):
+        (self.root / ".git" / "info" / "exclude").write_text(
+            "# empty\n", encoding="utf-8"
+        )
+        result = self.run_doctor()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[WARN] git-exclude", result.stdout)
+
+    def test_json_out(self):
+        out = self.root / "doctor.json"
+        result = self.run_doctor("--json-out", str(out))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(data["status"], "PASS")
+        self.assertTrue(data["checks"])
+
+    def test_prune_logs(self):
+        old = self.work / "logs" / "old.log"
+        recent = self.work / "logs" / "recent.log"
+        old.write_text("old\n", encoding="utf-8")
+        recent.write_text("recent\n", encoding="utf-8")
+        old_time = time.time() - 40 * 86400
+        os.utime(old, (old_time, old_time))
+        result = self.run_doctor("--prune-logs", "30")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(old.exists())
+        self.assertTrue(recent.exists())
+        self.assertIn("removed 1 log file", result.stdout)
+
+    def test_prune_logs_rejects_nonpositive(self):
+        result = self.run_doctor("--prune-logs", "0")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+
+class UiToCasesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.report = self.root / "uia-report.json"
+        self.out = self.root / "cases.json"
+        self.script = ROOT / "scripts" / "uia_to_cases.py"
+
+    def write_report(self, payload, encoding="utf-8"):
+        self.report.write_text(
+            json.dumps(payload), encoding=encoding
+        )
+
+    def run_convert(self, *args):
+        return run(
+            [
+                PYTHON,
+                str(self.script),
+                "--report",
+                str(self.report),
+                "--out",
+                str(self.out),
+                *args,
+            ],
+            self.root,
+        )
+
+    def test_converts_statuses(self):
+        self.write_report(
+            {
+                "result": "FAIL",
+                "steps": [
+                    {"index": 1, "label": "launch", "action": "launch", "status": "OK"},
+                    {"index": 2, "label": "dialog", "action": "expect", "status": "SKIP"},
+                    {"index": 3, "label": "save", "action": "click", "status": "FAIL"},
+                ],
+            }
+        )
+        result = self.run_convert()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        by_id = {case["id"]: case for case in data["cases"]}
+        self.assertEqual(by_id["step-1"]["status"], "pass")
+        self.assertEqual(by_id["step-2"]["status"], "skip")
+        self.assertEqual(by_id["step-2"]["classification"], "expected")
+        self.assertEqual(by_id["step-3"]["status"], "fail")
+        self.assertTrue(by_id["step-1"]["evidence"])
+
+    def test_failed_report_without_failed_step_adds_synthetic(self):
+        self.write_report(
+            {
+                "result": "FAIL",
+                "steps": [
+                    {"index": 1, "label": "launch", "action": "launch", "status": "OK"}
+                ],
+            }
+        )
+        result = self.run_convert()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertTrue(
+            any(case["id"] == "report-result" and case["status"] == "fail"
+                for case in data["cases"])
+        )
+
+    def test_bom_report_is_accepted(self):
+        self.write_report(
+            {"result": "PASS", "steps": [{"index": 1, "status": "OK"}]},
+            encoding="utf-8-sig",
+        )
+        result = self.run_convert()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_unknown_status_becomes_fail(self):
+        self.write_report(
+            {"result": "PASS", "steps": [{"index": 1, "status": "WEIRD"}]}
+        )
+        result = self.run_convert()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(data["cases"][0]["status"], "fail")
+        self.assertIn("unexpected status", data["cases"][0]["notes"])
+
+    def test_missing_report_exits_2(self):
+        result = self.run_convert()
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_invalid_steps_exits_2(self):
+        self.write_report({"result": "PASS", "steps": "nope"})
+        result = self.run_convert()
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
 
 class DbSnapshotTest(unittest.TestCase):
@@ -1493,6 +2168,71 @@ class UiSmokeParseTest(unittest.TestCase):
             timeout=60,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class DocsConsistencyTest(unittest.TestCase):
+    def test_skill_descriptions_have_boundaries(self):
+        for name in (
+            "ai-feature-flow",
+            "ai-test-flow",
+            "ai-verify",
+            "ai-risk-review",
+        ):
+            text = (ROOT / "skills" / name / "SKILL.md").read_text(
+                encoding="utf-8"
+            )
+            frontmatter = text.split("---", 2)[1].lower()
+            self.assertIn("不用于", frontmatter, name)
+            self.assertIn("not for", frontmatter, name)
+
+    def test_no_test_level_t_references(self):
+        files = (
+            "skills/ai-test-flow/SKILL.md",
+            "docs/TESTING.md",
+            "README.md",
+            "templates/e2e/test-plan.md",
+            "templates/data-migration/test-plan.example.md",
+        )
+        for name in files:
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIsNone(
+                re.search(r"\bT[012]\b", text),
+                "%s still uses T0/T1/T2 for test depth" % name,
+            )
+
+    def test_contract_doc_is_complete(self):
+        text = (ROOT / "docs" / "CONTRACTS.md").read_text(encoding="utf-8")
+        for token in (
+            "`0` = PASS",
+            "SKIP",
+            "BLOCKED",
+            "L0",
+            "Tier 0",
+            "fail(product)",
+            "schema: 1",
+            "Reviewer agent / transcript",
+        ):
+            self.assertIn(token, text)
+
+    def test_flow_check_is_wired(self):
+        feature = (ROOT / "skills" / "ai-feature-flow" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        verify = (ROOT / "skills" / "ai-verify" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("flow_check", feature)
+        self.assertIn("flow_check", verify)
+
+    def test_e2e_handoff_is_explicit(self):
+        verify = (ROOT / "skills" / "ai-verify" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("ai-test-flow", verify)
+        self.assertTrue(
+            "只消费" in verify or "consumes" in verify.lower(),
+            "ai-verify must state that it consumes, not re-runs, E2E evidence",
+        )
 
 
 if __name__ == "__main__":
