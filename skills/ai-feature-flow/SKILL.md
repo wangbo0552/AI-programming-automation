@@ -17,10 +17,10 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；Wind
 | 级别 | 判定 | 流程 |
 |---|---|---|
 | Tier 0 | 问答、查代码、单行修改 | 直接做 |
-| Tier 1 | ≤4 任务、单模块、无删除/并发/持久化 | 内联实现 + 定向验证 |
+| Tier 1 | ≤4 任务、单模块、无删除/并发/持久化 | 内联实现 + 定向验证（`tier1.md`） |
 | Tier 2 | 跨模块、>4 任务、涉及删除/恢复/锁/事务 | 下面的完整流程 |
 
-拿不准按 Tier 2，但不要给 Tier 1 套完整仪式。
+拿不准按 Tier 2，但不要给 Tier 1 套完整仪式。Tier 1 用 `templates/tier1.md` 记录变更、定向验证、风险与 commit，不需要 `baseline.md`/`plan.md`/`ledger.md`；Tier 2 才使用三个工件。
 
 ## 会话预算
 
@@ -31,6 +31,10 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；Wind
 3. 新会话按账本恢复。
 
 阶段即会话边界：基线/计划、每个实现模块、终审、基线审计各用独立会话。跨天靠账本交接，不靠连续压缩。
+
+## 恢复会话
+
+新会话先运行 `python .claude/ai/flow_check.py --status`，再读 `ledger.md` 的未完成项与偏差；不要重新通读整个仓库。`--status` 会给出当前 Tier、计划进度、评审来源和下一步。
 
 ## 流程
 
@@ -74,16 +78,10 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；Wind
 
 ### Phase 3 整分支终审
 
-- 独立上下文 + 与实现不同的模型；禁止同上下文、同模型自评。
-- 输入裁剪：整分支 diff（`git diff --unified=3 <base>...HEAD`）+ 新增文件清单 + `baseline.md` + `plan.md` + 参考实现路径。不要把整个仓库或参考项目全量喂给评审者。
-- 分两步评审：
-  1. 机械 fidelity diff（仅移植/克隆类）：逐文件对照参考实现，只报漏逻辑、错信号、错状态机。
-  2. 风险评审：按 `ai-risk-review` 清单，只关注并发、生命周期、数据安全、回滚与路径。
-- 明确 out of scope：第三方库内部实现、参考实现既有设计限制。后者只登记到账本，不计为本次缺陷。
-- 可观测预算：覆盖文件不超过“变更文件 + 直接调用方”且 ≤ 20 个；发现输出 ≤ 15 条；每阶段列出已覆盖/未覆盖项。超出即交回已有发现，不要继续扩读。
-- 严重度门禁：Critical/Important 逐条，每条必须有 `file:line`、失败场景、修复建议；Minor 不必逐条，末尾汇总即可。
+- 调用 `ai-risk-review`：输入是整分支 diff + 新增文件清单 + `baseline.md` + `plan.md`；按该技能的评审范围、预算与严重度门禁执行。
+- 移植/克隆先做机械 fidelity diff，再做风险评审；两类问题不要混在一起。
 - 先验证发现再修；接受的风险写入账本并注明接受人。
-- 评审 brief 可直接使用 `templates/review-brief.md`。
+- 评审 brief 使用 `templates/review-brief.md`，评审来源写入 `ledger.md`（含 reviewer transcript）。
 
 ### Phase 4 基线审计
 
@@ -93,12 +91,11 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；Wind
 
 ### Phase 5 验证与交付
 
-- 跑全量验证并保留输出：构建、测试、相关回归。
-- 改动触及界面渲染时补 UI 冒烟；行为、数据迁移、分析流水线或权限测试走 `ai-test-flow`（预检 → 沙箱 → 矩阵 → 执行 → 证据 → 清理 → 报告）。Windows 原生客户端从 `templates/ui-smoke/` 起步；测试脚本保存到 `.claude/ai/tests/`，不要只在会话里跑一次。
-- E2E 证据用 `scripts/e2e_report.py` 汇总；`fail(product)` 阻断交付，`blocked(environment)` 需指定负责人和下一步。
-- 只格式化改动行，确认没有范围外文件被修改。
-- 回填手工验收清单；未执行项写明原因与风险接受人。
-- 交付前运行 `.claude/ai/flow_check.py --phase delivery`，校验 `baseline.md`/`plan.md`/`ledger.md` 的计划完成度、评审来源与手工验收；`RESULT: FAIL` 时不得交付。
+- 调用 `ai-verify`：全量构建/测试、UI 冒烟与证据门禁；没有输出不得声称通过。
+- 行为、数据迁移、分析流水线或权限测试走 `ai-test-flow`；E2E 证据由它产出，用 `scripts/e2e_report.py` 汇总。
+- 只格式化改动行，确认没有范围外文件被修改；回填手工验收。
+- 交付前运行 `.claude/ai/flow_check.py --phase delivery`；需要更强证据时加 `--check-git --check-review`（校验账本 commit 与 reviewer transcript）；`RESULT: FAIL` 时不得交付。
+- Tier 1 交付前运行 `.claude/ai/flow_check.py --tier 1`。
 - 提交建议按模块分组，提交前给用户预审。
 
 ### Phase 6 复盘
@@ -119,13 +116,16 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；Wind
 - 颗粒度对齐：新代码与所在模块的函数/类颗粒度、抽象层级、命名风格一致。
 - 不顺手改既有行为；必要变化登记偏差。
 - 工件走文件：计划、brief、账本、评审报告、验证证据都落盘。
-- Tier 2 交付前 `flow_check.py --phase delivery` 必须 PASS；门禁不通过时不得声称可交付。
+- Tier 2 交付前 `flow_check.py --phase delivery` 必须 PASS；Tier 1 用 `--tier 1`；门禁不通过时不得声称可交付。
 - 检索优先代码智能工具；宽范围阅读派子代理，主会话只收结论；grep 只用于字面文本。
 
 ## 参考
 
 - `scripts/init_workspace.sh`
 - `scripts/flow_check.py`
+- `scripts/doctor.py`
+- `templates/tier1.md`
+- `docs/CONTRACTS.md`
 - `skills/ai-test-flow/SKILL.md`
 - `skills/ai-verify/SKILL.md`
 - `skills/ai-risk-review/SKILL.md`

@@ -1,3 +1,9 @@
+---
+schema: 1
+artifact: plan
+tier: 2
+---
+
 # Plan — `<task>`
 
 Keep this file under `<repo>/.claude/ai/plan.md`. It is the Phase 1 output:

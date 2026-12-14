@@ -127,9 +127,14 @@ Qt/UIA 注意事项：
 - 模态框会阻塞父窗口，先处理弹窗；
 - 崩溃后窗口句柄失效，轮询前先检查进程/窗口存活。
 
+冒烟完成后用 `uia_to_cases.py` 把 `-Report` 的 step JSON 转成 `cases.json`：`OK → pass`、`SKIP → skip(expected)`、`FAIL → fail(product)`；报告整体 FAIL 但没有失败步骤时会补一条合成失败，避免失败运行被转成通过。
+
 ## 8. 报告与退出码
 
 ```bash
+# UI smoke only: convert the driver report first
+python .claude/ai/uia_to_cases.py --report evidence/uia-report.json --out cases.json
+
 python .claude/ai/e2e_report.py --results cases.json --out-dir <run> --evidence-dir evidence
 ```
 

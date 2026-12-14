@@ -85,7 +85,7 @@ flowchart LR
 | 2 实现 | 测试先行、每 3~4 任务批量评审、行为差异审计 | 账本 + 评审报告 | 当前任务测试不绿 → 不进下一任务 |
 | 3 终审 | 独立上下文 + 不同模型、按风险清单 | 风险发现清单 | Critical/Important 未处理 → 不交付 |
 | 4 审计 | 与主分支做行为差异、查调用方 | 行为变化矩阵 | 非预期变化回退或登记确认 |
-| 5 交付 | 全量构建与测试、UI 冒烟、行为/E2E 测试、验收回填、`flow_check.py --phase delivery` | 验证证据 + 提交建议 | 无实际输出 → 不得声称通过；flow_check FAIL → 不交付 |
+| 5 交付 | 全量构建与测试、UI 冒烟、行为/E2E 测试、验收回填、`flow_check.py --phase delivery`（Tier 1 用 `--tier 1`） | 验证证据 + 提交建议 | 无实际输出 → 不得声称通过；flow_check FAIL → 不交付 |
 | 6 复盘 | 会话度量、缺陷归因 | 复盘记录 | 只沉淀跨会话结论 |
 
 ### 4.1 测试流程（ai-test-flow）
@@ -103,6 +103,7 @@ flowchart LR
 ```
 
 - 测试层级：L0 冒烟、L1 定向、L2 完整 E2E。它衡量测试深度，不要与改动风险的 Tier 0/1/2 混用。
+- UI 冒烟用 `uia_smoke.ps1 -Report` 产出 step JSON，`uia_to_cases.py` 转成 `cases.json`，再由 `e2e_report.py` 汇总。
 - 证据金字塔：清单/哈希 → DB → UI → 事件日志。
 - 失败分类：`fail(product)`、`blocked(environment)`、`skip(expected)`；崩溃默认是产品失败。
 - 默认沙箱；就地测试必须有备份、恢复命令、风险接受人和清理步骤。
@@ -125,7 +126,8 @@ flowchart TD
 
 - 阶段即会话边界：基线/计划、每个实现模块、终审、审计各用独立会话；
 - 跨天靠账本交接，不靠连续压缩；
-- 账本记录任务、commit、测试证据、裁决与偏差，是压缩后唯一的恢复依据。
+- 账本记录任务、commit、测试证据、裁决与偏差，是压缩后唯一的恢复依据；
+- 新会话先跑 `flow_check.py --status`，再读账本的未完成项，不要重新通读仓库。
 
 ## 6. 检索纪律
 
@@ -176,6 +178,7 @@ flowchart LR
 | 逐任务 Implement→Review | 轮次翻倍、等待长 | 每 3~4 任务批量评审 |
 | 实现完才想“有没有改坏主干” | 最后高价审计 | 基线契约 + 每批行为差异审计 |
 | 手工验收永远“待执行” | 用户可见行为未验证 | 合并前 100% 有结论 |
+| 工件写完就不再看 | 计划/账本与真实状态漂移 | 交付前 `flow_check.py --phase delivery` |
 | 为测试在生产代码加钩子 | 测试侵入产品 | 个人测试体系 + 真实路径 |
 
 ## 10. 采用步骤
@@ -186,7 +189,7 @@ flowchart LR
    /plugin install ai-workflow --marketplace wangbo0552/AI-programming-automation
    ```
 
-2. 运行 `bash scripts/init_workspace.sh <repo> --with-skeletons` 初始化 `.claude/ai/`（脚本、配置、本地 git 排除与 baseline/plan/ledger 骨架）。
+2. 运行 `bash scripts/init_workspace.sh <repo> --with-skeletons --profile auto` 初始化 `.claude/ai/`（脚本、配置、本地 git 排除与 baseline/plan/ledger/tier1 骨架）。`--profile cmake-qt|qmake-qt|msbuild-qt` 会生成对应的构建/测试命令；`python .claude/ai/doctor.py` 检查工作区。
 3. 编辑 `.claude/ai/workflow.env`，填写构建与测试命令。
 4. 把 `templates/CLAUDE.snippet.md` 的规则合并进项目 `CLAUDE.md`，保留项目专属部分。
 5. 先用一个 Tier 1 任务试点，再用一个 Tier 2 任务验证门禁；Tier 2 交付前运行 `python .claude/ai/flow_check.py --phase delivery`，确保计划、账本、评审来源与验收闭合。

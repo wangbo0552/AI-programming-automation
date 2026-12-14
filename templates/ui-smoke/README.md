@@ -27,7 +27,18 @@ powershell -ExecutionPolicy Bypass -File uia_smoke.ps1 `
 
 Exit code `0` means every step succeeded; `1` means a step failed. The optional
 `-FailureScreenshot` is captured on the first failure. The optional `-Report`
-writes a per-step JSON report for `scripts/e2e_report.py`.
+writes a per-step JSON report. Convert it to the E2E case format:
+
+```bash
+python .claude/ai/uia_to_cases.py --report evidence/uia-report.json \
+    --out cases.json --evidence evidence/failure.png
+python .claude/ai/e2e_report.py --results cases.json \
+    --out-dir .claude/ai/test-runs/<run> --evidence-dir evidence
+```
+
+`uia_to_cases.py` maps `OK -> pass`, `SKIP -> skip(expected)` and
+`FAIL -> fail(product)`; a report whose overall result is FAIL but which has
+no failed step gets a synthetic failure case.
 
 ## Step file
 

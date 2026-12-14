@@ -2,6 +2,38 @@
 
 All notable changes to this project are documented here.
 
+## 0.4.0 - 2026-12-14
+
+### Added
+
+- `project_profile.py`: `auto|cmake-qt|qmake-qt|msbuild-qt|generic` profiles generate a starting `workflow.env` and `preflight.json`; generated env files are source-tested.
+- `doctor.py`: checks Python/bash/git, workspace scripts, config, git exclude, logs, version and optional tools; `--prune-logs <days>` removes old `.log/.md/.json` evidence files.
+- `uia_to_cases.py`: converts `uia_smoke.ps1 -Report` step JSON into `cases.json`; a failed report with no failed step gets a synthetic failure.
+- `flow_check.py`: `--status` (current state and next action), `--tier 1` (`tier1.md`), `--check-git` (commit hashes), `--check-review` (reviewer transcript model), artifact frontmatter schema checks.
+- `templates/tier1.md`: Tier 1 fast path (change, targeted verification, risk/rollback, commit).
+- Artifact frontmatter (`schema: 1`, `artifact`) with contract tests against the real templates.
+- `docs/CONTRACTS.md`, `docs/ARCHITECTURE.md`, `docs/REFERENCE.md`.
+- `evals/skill-routing/`: plugin eval suite for the four skills plus a Tier 0 negative case; the first `test-flow` run scored 1.00 vs 0.00 baseline (Δ +1.00).
+- `verify.sh`: `TEST_CMDS`, `TEST_CASES_REGEX`, `TEST_ASSERTIONS_REGEX`, `summary-*.json` and `--json-out`.
+- `init_workspace.sh`: `--profile`, `--check`, `VERSION`, and copies `doctor.py`/`uia_to_cases.py`.
+- `templates/data-migration/cases.example.json`; the generic E2E example is now a desktop settings smoke.
+
+### Changed
+
+- `ai-feature-flow` delegates detailed review/verification rules to `ai-risk-review`/`ai-verify`, adds a resume step via `flow_check --status`, and uses `tier1.md` for Tier 1.
+- `ai-verify` explicitly consumes `ai-test-flow` evidence and supports `--check-git --check-review`.
+- `ai-test-flow` documents the UIA report -> cases -> report chain.
+- `ai-risk-review` records the reviewer transcript in the ledger.
+- Ledger Phase 6 metrics add escaped defects, Tier 1 lead time and rework ratio.
+- README, METHODOLOGY, TESTING, INSTALL_TEST and the CLAUDE snippet describe the new gates and profiles.
+- `templates/personal-test/` is declared an independent example; `verify.sh` is the repository evidence runner.
+
+### Fixed
+
+- `flow_check.py` detects schema drift and can verify commit hashes and the reviewer transcript instead of trusting ledger strings.
+- `verify.sh` records cases/assertions in machine-readable evidence instead of only printing them.
+- Profile-generated `workflow.env` quoting is covered by a bash source test.
+
 ## 0.3.0 - 2026-12-14
 
 ### Added

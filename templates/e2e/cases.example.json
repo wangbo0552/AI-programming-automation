@@ -1,9 +1,9 @@
 {
-  "title": "Import/export smoke",
+  "title": "Desktop settings smoke",
   "cases": [
     {
       "id": "launch",
-      "title": "App launches and logs in",
+      "title": "App launches and the main window appears",
       "layer": "ui",
       "status": "pass",
       "classification": "product",
@@ -12,44 +12,54 @@
       "evidence": ["evidence/01-main.png"]
     },
     {
-      "id": "import-new",
-      "title": "Import a new record",
+      "id": "open-settings",
+      "title": "Open the settings dialog",
+      "layer": "ui",
+      "status": "pass",
+      "classification": "product",
+      "expected": "settings dialog visible",
+      "actual": "settings dialog visible",
+      "evidence": ["evidence/02-settings.png"]
+    },
+    {
+      "id": "change-setting",
+      "title": "Change a setting and apply",
       "layer": "e2e",
       "status": "pass",
       "classification": "product",
-      "expected": "1 record, 4 pictures",
-      "actual": "1 record, 4 pictures",
-      "evidence": ["evidence/import.json"]
+      "expected": "setting saved",
+      "actual": "setting saved; config file updated",
+      "evidence": ["evidence/03-config.json"]
     },
     {
-      "id": "import-duplicate",
-      "title": "Re-import an existing record",
-      "layer": "e2e",
-      "status": "skip",
-      "classification": "expected",
-      "expected": "skipped as duplicate",
-      "actual": "Skipped: 1",
-      "evidence": ["evidence/duplicate.png"]
-    },
-    {
-      "id": "import-reference-conflict",
-      "title": "Reference record points to another package",
-      "layer": "e2e",
-      "status": "skip",
-      "classification": "expected",
-      "expected": "preview fails with a conflict message",
-      "actual": "Identity conflict: Record is already referenced from another package",
-      "notes": "Use Reference import only after removing the old index."
-    },
-    {
-      "id": "export-roundtrip",
-      "title": "Export and verify every hash",
+      "id": "cancel-reverts",
+      "title": "Cancel a change and reopen",
       "layer": "e2e",
       "status": "pass",
       "classification": "product",
-      "expected": "all manifest hashes match",
-      "actual": "184 files, 0 mismatch",
-      "evidence": ["evidence/package-verify.json"]
+      "expected": "previous value restored",
+      "actual": "previous value restored",
+      "evidence": ["evidence/04-cancel.png"]
+    },
+    {
+      "id": "restart-persists",
+      "title": "Restart the app and check the saved value",
+      "layer": "e2e",
+      "status": "pass",
+      "classification": "product",
+      "expected": "saved value still active",
+      "actual": "saved value still active",
+      "evidence": ["evidence/05-restart.png"]
+    },
+    {
+      "id": "expected-dialog",
+      "title": "Read-only file shows the expected warning",
+      "layer": "ui",
+      "status": "skip",
+      "classification": "expected",
+      "expected": "warning dialog, no crash",
+      "actual": "warning dialog shown",
+      "evidence": ["evidence/06-warning.png"]
     },
     {
       "id": "gpu-model",

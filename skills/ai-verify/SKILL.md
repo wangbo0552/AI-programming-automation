@@ -31,9 +31,12 @@ Tier 2 除构建/测试外，交付前运行：
 
 ```bash
 python .claude/ai/flow_check.py --phase delivery
+python .claude/ai/flow_check.py --phase delivery --check-git --check-review
 ```
 
-它校验 `baseline.md`/`plan.md`/`ledger.md` 的基线字段、计划完成度、评审来源（实现者与评审者模型必须不同）与手工验收。`RESULT: FAIL` 时不得声称可交付。
+它校验 `baseline.md`/`plan.md`/`ledger.md` 的基线字段、计划完成度、评审来源（实现者与评审者模型必须不同）与手工验收；`--check-git` 校验账本 commit，`--check-review` 读取 reviewer transcript 校验模型确实不同。`RESULT: FAIL` 时不得声称可交付。
+
+Tier 1 交付前运行 `python .claude/ai/flow_check.py --tier 1`，只校验 `tier1.md` 的定向验证证据。
 
 ## 证据报告
 
@@ -70,7 +73,7 @@ python .claude/ai/flow_check.py --phase delivery
 
 改动触及界面渲染（布局、控件、文案）时必须补 UI 冒烟；未跑要写明原因与风险接受人。
 
-行为、数据迁移、分析流水线或权限测试使用 `ai-test-flow`：先预检，再执行，最后用 `.claude/ai/e2e_report.py` 生成报告（插件源仓库为 `scripts/e2e_report.py`）。
+E2E 的职责边界：`ai-test-flow` 负责设计、执行测试并产出 `report.json` + `evidence/`；本技能只消费该报告，负责最终证据门禁，不重新设计或重跑 E2E 套件。行为、数据迁移、分析流水线或权限测试使用 `ai-test-flow`；报告生成用 `.claude/ai/e2e_report.py`（插件源仓库为 `scripts/e2e_report.py`）。
 
 - 退出码：`0`=PASS，`1`=FAIL，`2`=usage，`3`=BLOCKED（环境阻塞，无产品失败）或 SKIP（空用例 / 全部用例 skip；`--allow-empty`、`--allow-all-skip` 显式放行）。
 - 每个用例必须分类：`pass/fail`、`skip(expected)`、`blocked(environment)`；未填时按 status 推导。

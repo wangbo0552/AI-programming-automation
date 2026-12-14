@@ -1,0 +1,163 @@
+# Contracts
+
+This file is the maintainers' single source of truth for the interfaces shared
+by the four skills, the scripts and the artifact templates. Skills remain
+self-contained at trigger time, but every shared constant below must match
+this file; update the contract, the code and the skills in one change.
+
+Schema version: **1**. A breaking change to an artifact format bumps it.
+
+## 1. Exit codes
+
+| Tool | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| `verify.sh` | PASS | FAIL | config/usage | SKIP (nothing ran) |
+| `preflight.py` | PASS | FAIL | config/usage | SKIP (no blocking checks) |
+| `e2e_report.py` | PASS | FAIL | usage | BLOCKED (environment) or SKIP (empty / all skip) |
+| `flow_check.py` | PASS | FAIL | config/usage | not used |
+| `doctor.py` | PASS | FAIL | usage | not used |
+| `uia_to_cases.py` | OK | not used | usage/parse | not used |
+
+Every tool uses `0` = PASS and `1` = FAIL; `2` is usage/config. Code `3`
+means SKIP or BLOCKED, as noted per tool. Consumers that need to distinguish
+`BLOCKED` from `SKIP` must read `report.json`'s `status`, not the exit code
+alone. `flow_check.py --status` always exits 0 when the workspace is readable;
+it is a status command, not a gate.
+
+## 2. Risk tiers and test levels
+
+Feature risk (`ai-feature-flow`):
+
+| Tier | Criteria | Process |
+|---|---|---|
+| Tier 0 | Q&A, code lookup, one-line edit | direct |
+| Tier 1 | ≤4 tasks, single module, no deletion/concurrency/persistence | inline + targeted verification, `tier1.md` |
+| Tier 2 | cross-module, >4 tasks, deletion/recovery/locks/transactions | baseline → plan → implementation → review → audit → delivery |
+
+Test depth (`ai-test-flow`):
+
+| Level | Criteria | Output |
+|---|---|---|
+| L0 | smoke: launch, login, main page, key controls | screenshot + smoke result |
+| L1 | targeted: one module/fixture, happy path + one failure path | cases + evidence |
+| L2 | full E2E: multi-module, real data, round-trip, failure/recovery | plan + preflight + report + cleanup |
+
+`Tier 0/1/2` and `L0/L1/L2` are different scales. Never write `T0/T1/T2` for
+test depth.
+
+## 3. Test failure classification
+
+| Status | Classification | Meaning |
+|---|---|---|
+| `pass` | `product` | expected result observed |
+| `fail` | `product` | product defect; blocks delivery |
+| `skip` | `expected` | expected rejection, known limit, intentionally not run |
+| `blocked` | `environment` | permission/model/GPU/dependency/session issue |
+
+When `classification` is omitted, `e2e_report.py` derives it from `status`.
+A crash is `fail(product)` unless the test is specifically about crash
+recovery. A report with zero `pass` cases is `SKIP`, not `PASS`; use
+`--allow-all-skip` only with a named acceptor.
+
+## 4. Artifact schemas
+
+All artifacts start with frontmatter:
+
+```markdown
+---
+schema: 1
+artifact: <baseline|plan|ledger|tier1>
+---
+```
+
+`plan.md` additionally declares `tier: 2`; `tier1.md` declares `tier: 1`.
+Templates under `templates/` carry the same frontmatter.
+
+### `baseline.md`
+
+Required sections and bullet labels:
+
+- `## Baseline verification`: `Command`, `Exit code` (0 or 1),
+  `Cases / assertions`, `Known red`, `Log path`.
+- `## Behavior contract (must not change)`: at least one filled bullet.
+- `## Module boundary whitelist`: at least one filled bullet.
+- `## Real-data probes (read-only)`: recommended; missing produces a warning.
+
+`## Repository state` should contain `Base ref / commit`; `--check-git`
+verifies the hash exists.
+
+### `plan.md`
+
+Required sections:
+
+- `## Goal`: non-placeholder content.
+- `## Scope / non-goals`: `In scope` and `Non-goals` bullets.
+- `## Frozen interfaces`: at least one filled bullet.
+- `## Tasks`: a 4-column table (`#`, task, test/verification command, status);
+  status is `todo`, `doing`, `done`, `blocked` or `skipped`. Delivery requires
+  every task `done`.
+- `## Manual acceptance`: checklist items; unchecked items need
+  `accepted by` / `risk acceptor` / `风险接受` to count as closed.
+- `## Risks`: recommended; empty produces a warning.
+
+### `ledger.md`
+
+Required sections:
+
+- `## Tasks`: a 5-column table (`#`, task, commit, evidence, status); evidence
+  and status must be filled.
+- `## Review provenance`: `Implementer model / session`,
+  `Reviewer model / session`, `Reviewer agent / transcript`, `Review date`,
+  `Review input`. The implementer and reviewer models must differ.
+  `--check-review` reads the transcript and verifies the model difference.
+- `## Review findings`: a 5-column table (`#`, finding, severity, verified,
+  disposition); every finding must be verified and disposed.
+- `## Deviations`: any non-empty row needs an approver.
+- `## Metrics (Phase 6)`: recommended; empty produces a warning.
+
+`--check-git` verifies every commit hash recorded in the ledger.
+
+### `tier1.md`
+
+Required sections:
+
+- `## Change`: what/why/files.
+- `## Targeted verification`: `Command`, `Exit code`, `Cases / assertions`,
+  `Log path`.
+- `## Risk / rollback`: recommended.
+- `## Commit`: commit hash or suggested message.
+
+## 5. Machine-readable outputs
+
+| Tool | Output |
+|---|---|
+| `verify.sh` | `summary-*.md` and `summary-*.json` under `.claude/ai/logs/` |
+| `preflight.py` | `--json-out`: `{status, checks[], source, duration_ms}` |
+| `e2e_report.py` | `report.json`: `{status, totals, warnings, cases[], evidence[]}` |
+| `flow_check.py` | `--json-out`: `{status, phase, tier, summary, checks[]}` |
+| `doctor.py` | `--json-out`: `{status, checks[]}` |
+
+JSON is UTF-8; readers accept an optional BOM (PowerShell 5.1 output).
+
+## 6. Skill boundaries
+
+| Skill | Owns | Does not own |
+|---|---|---|
+| `ai-feature-flow` | phase order, gates, artifact handoffs | detailed review/test/verification rules (delegated) |
+| `ai-test-flow` | test design, execution, evidence, cleanup | implementation; final delivery gate |
+| `ai-verify` | build/test evidence gate | E2E design/execution; full-branch risk review |
+| `ai-risk-review` | static risk checklist and findings | routine verification; implementing fixes |
+
+The E2E handoff is: `ai-test-flow` produces `report.json` + `evidence/`;
+`ai-verify` consumes them; it does not re-design or re-run the suite.
+
+## 7. Change policy
+
+When changing a shared constant (exit code, tier, level, classification,
+artifact label, JSON field):
+
+1. Update this file.
+2. Update the script and its tests.
+3. Update the four skills and the templates that mention it.
+4. Update `templates/CLAUDE.snippet.md`, README and CHANGELOG.
+5. Run `bash scripts/check.sh`; contract and template tests must pass.

@@ -42,9 +42,10 @@ expand reading indefinitely.
 
 ## Provenance
 
-Record the reviewer model and session in the ledger's `## Review provenance`
-section. `flow_check.py --phase delivery` rejects a missing reviewer or the
-same model as the implementer.
+Record the reviewer model, session and subagent transcript path in the
+ledger's `## Review provenance` section. `flow_check.py --phase delivery`
+rejects a missing reviewer or the same model as the implementer;
+`--check-review` reads the transcript and verifies the model difference.
 
 ## Output
 

@@ -2,17 +2,26 @@
 """Validate ai-feature-flow delivery artifacts.
 
 Checks the filled-in baseline.md, plan.md and ledger.md under the workspace
-directory (default: <repo>/.claude/ai). The parser is line-oriented and
-matches the templates; it is intentionally not a general Markdown parser.
+directory (default: <repo>/.claude/ai). Tier 1 workspaces use tier1.md.
+The parser is line-oriented and matches the templates; it is intentionally
+not a general Markdown parser.
 
-Phases:
-  plan      baseline and plan are structurally complete
-  delivery  additionally requires every plan task and manual acceptance item
-            to be closed, and the ledger review provenance/findings to be
-            filled and independent
+Modes:
+  --phase plan      baseline and plan are structurally complete
+  --phase delivery  additionally requires every plan task and manual acceptance
+                    item to be closed, and the ledger review provenance/findings
+                    to be filled and independent
+  --tier 1          validate tier1.md only (small changes)
+  --status          print a compact "where am I / what next" summary
+
+Optional verification:
+  --check-git       verify commit hashes in baseline.md and ledger.md exist
+  --check-review    read the reviewer transcript and verify it used a different
+                    model from the implementer
 
 Warnings do not fail the run unless --strict is given.
-Exit codes: 0 PASS, 1 FAIL, 2 usage/config.
+Exit codes: 0 PASS, 1 FAIL, 2 usage/config. --status exits 0 when the
+workspace can be read, even when the delivery gates are not ready.
 """
 
 from __future__ import annotations
@@ -28,8 +37,10 @@ EXIT_PASS = 0
 EXIT_FAIL = 1
 EXIT_USAGE = 2
 
+SCHEMA_VERSION = "1"
 PLACEHOLDER_RE = re.compile(r"<[^<>]*>")
 CHECKBOX_RE = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+(.*)$")
+COMMIT_RE = re.compile(r"\b([0-9a-fA-F]{7,40})\b")
 UNFILLED_VALUES = {"", "-", "--", "—", "todo", "tbd", "pending", "..."}
 HEADER_FIRST_CELLS = {"#", "no", "id", "file", "path"}
 ACCEPTED_RE = re.compile(r"accepted by|risk acceptor|风险接受", re.IGNORECASE)
@@ -52,6 +63,25 @@ def _unfilled(value: str) -> bool:
     if value.lower() in UNFILLED_VALUES:
         return True
     return bool(PLACEHOLDER_RE.search(value))
+
+
+def _display(value: str) -> str:
+    return "?" if _unfilled(value) else _clean(value)
+
+
+def _frontmatter(text: str) -> dict[str, str]:
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    fields: dict[str, str] = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return fields
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        fields[key.strip().lower()] = _clean(value)
+    return {}
 
 
 def _section(text: str, heading: str) -> str | None:
@@ -151,6 +181,14 @@ def _model_part(value: str) -> str:
     return text.strip().lower()
 
 
+def _models_equivalent(left: str, right: str) -> bool:
+    left = left.strip().lower()
+    right = right.strip().lower()
+    if not left or not right:
+        return False
+    return left == right or left in right or right in left
+
+
 def _finding_verified(value: str) -> bool:
     low = _clean(value).lower()
     if _unfilled(value):
@@ -187,11 +225,32 @@ def _default_dir() -> Path:
 
 
 class Checker:
-    def __init__(self, directory: Path, phase: str, strict: bool):
+    def __init__(
+        self,
+        directory: Path,
+        phase: str,
+        strict: bool,
+        tier: int = 2,
+        check_git: bool = False,
+        check_review: bool = False,
+    ):
         self.directory = directory
         self.phase = phase
         self.strict = strict
+        self.tier = tier
+        self.check_git = check_git
+        self.check_review = check_review
         self.checks: list[dict] = []
+        self.meta: dict[str, dict[str, str]] = {}
+        self.summary: dict = {
+            "tier": tier,
+            "schema": {},
+            "baseline": {},
+            "plan": {},
+            "ledger": {},
+            "tier1": {},
+            "blocking": [],
+        }
 
     def add(self, check_id: str, status: str, message: str) -> None:
         self.checks.append({"id": check_id, "status": status, "message": message})
@@ -207,36 +266,136 @@ class Checker:
 
     def result(self) -> str:
         statuses = {item["status"] for item in self.checks}
+        self.summary["blocking"] = [
+            item for item in self.checks if item["status"] == "FAIL"
+        ]
         if "FAIL" in statuses:
             return "FAIL"
         if self.strict and "WARN" in statuses:
             return "FAIL"
         return "PASS"
 
-    def _read(self, name: str) -> str | None:
+    def _read(self, name: str, artifact: str) -> str | None:
         prefix = name.split(".", 1)[0]
         path = self.directory / name
         if not path.is_file():
             self.fail("%s.file" % prefix, "missing artifact: %s" % path)
             return None
         try:
-            return path.read_text(encoding="utf-8-sig")
+            text = path.read_text(encoding="utf-8-sig")
         except OSError as exc:
             self.fail("%s.file" % prefix, "cannot read %s (%s)" % (path, exc))
             return None
 
-    def _log_exists(self, value: str) -> bool:
+        meta = _frontmatter(text)
+        self.meta[name] = meta
+        schema = meta.get("schema")
+        self.summary["schema"][artifact] = schema or "missing"
+        if schema is None:
+            self.warn(
+                "%s.schema" % prefix,
+                "missing schema frontmatter; add schema: %s" % SCHEMA_VERSION,
+            )
+        elif schema != SCHEMA_VERSION:
+            self.fail(
+                "%s.schema" % prefix,
+                "unsupported schema %r (expected %s)" % (schema, SCHEMA_VERSION),
+            )
+        declared = meta.get("artifact")
+        if declared is None:
+            self.warn(
+                "%s.artifact" % prefix,
+                "missing artifact frontmatter; add artifact: %s" % artifact,
+            )
+        elif declared != artifact:
+            self.fail(
+                "%s.artifact" % prefix,
+                "artifact is %r, expected %r" % (declared, artifact),
+            )
+        return text
+
+    def _repo_root(self) -> Path:
+        return self.directory.parent.parent
+
+    def _git(self, *args: str) -> subprocess.CompletedProcess | None:
+        try:
+            return subprocess.run(
+                ["git", "-C", str(self._repo_root()), *args],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except OSError:
+            return None
+
+    def _commit_exists(self, token: str) -> bool | None:
+        result = self._git("cat-file", "-e", token + "^{commit}")
+        if result is None:
+            return None
+        return result.returncode == 0
+
+    def _resolve(self, value: str) -> Path | None:
         path = Path(value)
         candidates = [path] if path.is_absolute() else [
             self.directory / path,
             self.directory.parent.parent / path,
         ]
-        return any(candidate.is_file() for candidate in candidates)
+        for candidate in candidates:
+            if candidate.is_file():
+                return candidate
+        return None
+
+    def _log_exists(self, value: str) -> bool:
+        return self._resolve(value) is not None
+
+    def _commit_token(self, value: str) -> str | None:
+        match = COMMIT_RE.search(_clean(value))
+        return match.group(1) if match else None
+
+    def _check_commit(self, check_id: str, value: str, label: str) -> None:
+        token = self._commit_token(value)
+        if token is None:
+            self.warn(check_id, "%s has no commit hash: %r" % (label, value))
+            return
+        exists = self._commit_exists(token)
+        if exists is None:
+            self.warn(check_id, "cannot run git to verify %s" % token)
+        elif exists:
+            self.ok(check_id, "%s commit exists: %s" % (label, token))
+        else:
+            self.fail(check_id, "%s commit not found: %s" % (label, token))
+
+    def _reviewer_models(self, path: Path) -> set[str]:
+        models: set[str] = set()
+        try:
+            handle = path.open(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            return models
+        with handle:
+            for line in handle:
+                try:
+                    obj = json.loads(line)
+                except ValueError:
+                    continue
+                message = obj.get("message") or {}
+                model = message.get("model") or obj.get("model")
+                if model:
+                    models.add(str(model).strip().lower())
+        return models
 
     def check_baseline(self) -> None:
-        text = self._read("baseline.md")
+        text = self._read("baseline.md", "baseline")
         if text is None:
             return
+
+        repo = _section(text, "Repository state")
+        repo_fields = _bullet_fields(repo) if repo is not None else {}
+        base_ref = _clean(repo_fields.get("base ref / commit", ""))
+        branch = _clean(repo_fields.get("branch", ""))
+        self.summary["baseline"].update(
+            {"base": _display(base_ref), "branch": _display(branch)}
+        )
 
         section = _section(text, "Baseline verification")
         if section is None:
@@ -299,6 +458,17 @@ class Checker:
                     "baseline.log",
                     "log path does not exist: %s" % log_value,
                 )
+            self.summary["baseline"].update(
+                {
+                    "exit": _display(exit_value),
+                    "cases": _display(cases_value),
+                    "known_red": _display(fields.get("known red", "")),
+                    "log": _display(log_value),
+                }
+            )
+
+        if self.check_git and base_ref:
+            self._check_commit("baseline.base_commit", base_ref, "base ref / commit")
 
         contract = _section(text, "Behavior contract (must not change)")
         if contract is None:
@@ -350,9 +520,18 @@ class Checker:
             )
 
     def check_plan(self) -> None:
-        text = self._read("plan.md")
+        text = self._read("plan.md", "plan")
         if text is None:
             return
+
+        declared_tier = self.meta.get("plan.md", {}).get("tier")
+        if declared_tier:
+            self.summary["tier"] = declared_tier
+            if declared_tier not in {"1", "2"}:
+                self.warn(
+                    "plan.tier",
+                    "unexpected tier %r (expected 1 or 2)" % declared_tier,
+                )
 
         goal = _section(text, "Goal")
         if goal is None or not _has_content(goal):
@@ -369,7 +548,7 @@ class Checker:
                 if _unfilled(fields.get(key, "")):
                     self.fail("plan.scope", "missing or unfilled: %s" % label)
                 else:
-                    self.ok("plan.scope.%s" % key.replace(" ", "_"), "%s recorded" % label)
+                    self.ok("plan.scope.%s" % _slug(key), "%s recorded" % label)
 
         frozen = _section(text, "Frozen interfaces")
         if frozen is None:
@@ -398,6 +577,7 @@ class Checker:
                 self.fail("plan.tasks", "no task rows")
             else:
                 open_tasks = []
+                done_count = 0
                 malformed = 0
                 for row in rows:
                     if len(row) < 4:
@@ -421,14 +601,16 @@ class Checker:
                             "plan.tasks.%s.status" % (row[0] or "?"),
                             "unknown status %r" % row[3],
                         )
-                    if self.phase == "delivery" and status != "done":
+                    if status == "done":
+                        done_count += 1
+                    else:
                         open_tasks.append(row[0] or task)
                 if malformed:
                     self.fail(
                         "plan.tasks.malformed",
                         "%d task row(s) do not have 4 columns" % malformed,
                     )
-                if open_tasks:
+                if self.phase == "delivery" and open_tasks:
                     self.fail(
                         "plan.tasks.open",
                         "%d task(s) not done: %s"
@@ -443,6 +625,13 @@ class Checker:
                             "; all done" if self.phase == "delivery" else "",
                         ),
                     )
+                self.summary["plan"].update(
+                    {
+                        "tasks": len(rows),
+                        "done": done_count,
+                        "open": open_tasks,
+                    }
+                )
 
         acceptance = _section(text, "Manual acceptance")
         if acceptance is None:
@@ -472,6 +661,12 @@ class Checker:
                             "; all closed" if self.phase == "delivery" else "",
                         ),
                     )
+                self.summary["plan"].update(
+                    {
+                        "acceptance": len(boxes),
+                        "acceptance_open": len(open_items),
+                    }
+                )
 
         risks = _section(text, "Risks")
         risk_rows = _table_rows(risks) if risks is not None else []
@@ -484,11 +679,12 @@ class Checker:
             self.warn("plan.risks", "no risk register recorded")
 
     def check_ledger(self) -> None:
-        text = self._read("ledger.md")
+        text = self._read("ledger.md", "ledger")
         if text is None:
             return
 
         tasks_section = _section(text, "Tasks")
+        commits: list[str] = []
         if tasks_section is None:
             self.fail("ledger.tasks", "missing section: ## Tasks")
         else:
@@ -516,6 +712,9 @@ class Checker:
                             "ledger.tasks.%s.status" % (row[0] or "?"),
                             "ledger task status is unfilled",
                         )
+                    token = self._commit_token(row[2])
+                    if token:
+                        commits.append(token)
                 if malformed:
                     self.fail(
                         "ledger.tasks.malformed",
@@ -523,6 +722,34 @@ class Checker:
                     )
                 elif rows:
                     self.ok("ledger.tasks", "%d ledger task(s) recorded" % len(rows))
+                self.summary["ledger"]["tasks"] = len(rows)
+
+        if self.check_git:
+            if not commits:
+                self.warn(
+                    "ledger.commits",
+                    "no commit hashes recorded in the ledger",
+                )
+            else:
+                missing = [
+                    token for token in commits
+                    if self._commit_exists(token) is False
+                ]
+                if missing:
+                    self.fail(
+                        "ledger.commits",
+                        "commit(s) not found: %s" % ", ".join(missing),
+                    )
+                elif self._commit_exists(commits[0]) is None:
+                    self.warn(
+                        "ledger.commits",
+                        "cannot run git to verify %d commit(s)" % len(commits),
+                    )
+                else:
+                    self.ok(
+                        "ledger.commits",
+                        "%d commit(s) verified" % len(commits),
+                    )
 
         provenance = _section(text, "Review provenance")
         if provenance is None:
@@ -533,12 +760,14 @@ class Checker:
             reviewer = fields.get("reviewer model / session", "")
             review_date = fields.get("review date", "")
             review_input = fields.get("review input", "")
+            reviewer_agent = fields.get("reviewer agent / transcript", "")
             provenance_failed = False
             for key, label, value in (
                 ("implementer", "implementer model / session", implementer),
                 ("reviewer", "reviewer model / session", reviewer),
                 ("date", "review date", review_date),
                 ("input", "review input", review_input),
+                ("agent", "reviewer agent / transcript", reviewer_agent),
             ):
                 if _unfilled(value):
                     self.fail(
@@ -557,7 +786,7 @@ class Checker:
             if (
                 implementer_model
                 and reviewer_model
-                and implementer_model == reviewer_model
+                and _models_equivalent(implementer_model, reviewer_model)
             ):
                 self.fail(
                     "ledger.provenance.independent",
@@ -575,6 +804,49 @@ class Checker:
                     "implementer %s / reviewer %s"
                     % (implementer_model, reviewer_model),
                 )
+            self.summary["ledger"].update(
+                {
+                    "implementer": _display(implementer),
+                    "reviewer": _display(reviewer),
+                }
+            )
+
+            if self.check_review:
+                if _unfilled(reviewer_agent):
+                    self.fail(
+                        "ledger.review",
+                        "reviewer transcript is required by --check-review",
+                    )
+                else:
+                    path = self._resolve(_clean(reviewer_agent))
+                    if path is None:
+                        self.fail(
+                            "ledger.review",
+                            "reviewer transcript not found: %s"
+                            % _clean(reviewer_agent),
+                        )
+                    else:
+                        models = self._reviewer_models(path)
+                        if not models:
+                            self.fail(
+                                "ledger.review",
+                                "cannot extract a model from %s" % path,
+                            )
+                        elif any(
+                            not _models_equivalent(implementer_model, model)
+                            for model in models
+                        ):
+                            self.ok(
+                                "ledger.review",
+                                "reviewer transcript model differs: %s"
+                                % ", ".join(sorted(models)),
+                            )
+                        else:
+                            self.fail(
+                                "ledger.review",
+                                "reviewer transcript uses the same model: %s"
+                                % ", ".join(sorted(models)),
+                            )
 
         findings = _section(text, "Review findings")
         if findings is None:
@@ -589,6 +861,7 @@ class Checker:
                         "ledger.findings",
                         "no finding rows and no 'none' note",
                     )
+                self.summary["ledger"]["findings"] = 0
             else:
                 malformed = 0
                 for row in rows:
@@ -620,6 +893,7 @@ class Checker:
                         "ledger.findings",
                         "%d finding(s) verified and disposed" % len(rows),
                     )
+                self.summary["ledger"]["findings"] = len(rows)
 
         deviations = _section(text, "Deviations")
         if deviations is None:
@@ -641,6 +915,14 @@ class Checker:
                         "deviation for %r has no approver" % row[0],
                     )
 
+        open_items = _section(text, "Open items")
+        open_count = 0
+        if open_items is not None:
+            open_count = len(
+                [item for item in _bullets(open_items) if not _unfilled(item)]
+            )
+        self.summary["ledger"]["open_items"] = open_count
+
         metrics = _section(text, "Metrics (Phase 6)")
         if metrics is None:
             self.warn("ledger.metrics", "missing section: ## Metrics (Phase 6)")
@@ -649,10 +931,154 @@ class Checker:
             if not any(not _unfilled(value) for value in fields.values()):
                 self.warn("ledger.metrics", "metrics are not filled yet")
 
+    def check_tier1(self) -> None:
+        text = self._read("tier1.md", "tier1")
+        if text is None:
+            return
+
+        change = _section(text, "Change")
+        if change is None or not _has_content(change):
+            self.fail("tier1.change", "missing or unfilled: ## Change")
+        else:
+            self.ok("tier1.change", "change recorded")
+
+        section = _section(text, "Targeted verification")
+        if section is None:
+            self.fail(
+                "tier1.verification",
+                "missing section: ## Targeted verification",
+            )
+        else:
+            fields = _bullet_fields(section)
+            for key in ("command", "exit code", "cases / assertions", "log path"):
+                if _unfilled(fields.get(key, "")):
+                    self.fail(
+                        "tier1.%s" % _slug(key),
+                        "missing or unfilled: %s" % key,
+                    )
+                else:
+                    self.ok("tier1.%s" % _slug(key), "%s present" % key)
+            exit_value = _clean(fields.get("exit code", ""))
+            leading = re.match(r"^`?([01])`?(?:\s|$)", exit_value)
+            if leading:
+                exit_value = leading.group(1)
+            if exit_value and exit_value not in {"0", "1"}:
+                self.fail(
+                    "tier1.exit_code",
+                    "exit code must be 0 or 1, got %r" % exit_value,
+                )
+            log_value = _clean(fields.get("log path", ""))
+            if log_value and not _unfilled(log_value) and not self._log_exists(log_value):
+                self.warn("tier1.log", "log path does not exist: %s" % log_value)
+            self.summary["tier1"].update(
+                {
+                    "exit": _display(exit_value),
+                    "log": _display(log_value),
+                }
+            )
+
+        risk = _section(text, "Risk / rollback")
+        if risk is None or not _has_content(risk):
+            self.warn(
+                "tier1.risk",
+                "no risk / rollback note; acceptable only for trivial changes",
+            )
+
+        commit = _section(text, "Commit")
+        commit_fields = _bullet_fields(commit) if commit is not None else {}
+        commit_value = commit_fields.get("commit", "")
+        if _unfilled(commit_value):
+            self.fail("tier1.commit", "missing or unfilled: commit")
+        elif self.check_git:
+            self._check_commit("tier1.commit", commit_value, "commit")
+        self.summary["tier1"]["commit"] = _display(commit_value)
+
+    def print_status(self) -> None:
+        status = self.result()
+        print("workspace: %s" % self.directory)
+        print("tier: %s" % self.summary.get("tier", "?"))
+        schema = self.summary.get("schema", {})
+        if schema:
+            print(
+                "schema: %s"
+                % ", ".join(
+                    "%s=%s" % (name, value) for name, value in sorted(schema.items())
+                )
+            )
+        if self.tier == 1:
+            tier1 = self.summary.get("tier1", {})
+            print(
+                "tier1: exit %s | commit %s"
+                % (tier1.get("exit", "?"), tier1.get("commit", "?"))
+            )
+        else:
+            baseline = self.summary.get("baseline", {})
+            if baseline:
+                print(
+                    "baseline: %s | exit %s | cases %s | known red %s"
+                    % (
+                        baseline.get("base", "?"),
+                        baseline.get("exit", "?"),
+                        baseline.get("cases", "?"),
+                        baseline.get("known_red", "?"),
+                    )
+                )
+            else:
+                print("baseline: missing")
+            plan = self.summary.get("plan", {})
+            if plan:
+                print(
+                    "plan: %d/%d done | acceptance %d/%d closed"
+                    % (
+                        plan.get("done", 0),
+                        plan.get("tasks", 0),
+                        plan.get("acceptance", 0) - plan.get("acceptance_open", 0),
+                        plan.get("acceptance", 0),
+                    )
+                )
+                open_tasks = plan.get("open", [])
+                if open_tasks:
+                    print("  open tasks: %s" % ", ".join(open_tasks[:12]))
+            else:
+                print("plan: missing")
+            ledger = self.summary.get("ledger", {})
+            if ledger:
+                print(
+                    "ledger: %d tasks | reviewer %s | findings %d | open items %d"
+                    % (
+                        ledger.get("tasks", 0),
+                        ledger.get("reviewer", "?"),
+                        ledger.get("findings", 0),
+                        ledger.get("open_items", 0),
+                    )
+                )
+            else:
+                print("ledger: missing")
+
+        blocking = self.summary.get("blocking", [])
+        if status == "FAIL" and blocking:
+            print("delivery: NOT READY (%d blocking)" % len(blocking))
+            for item in blocking[:6]:
+                print("  - %s: %s" % (item["id"], item["message"]))
+            if len(blocking) > 6:
+                print("  - ... %d more" % (len(blocking) - 6))
+            print("next: %s" % blocking[0]["message"])
+        elif status == "FAIL":
+            warnings = [
+                item for item in self.checks if item["status"] == "WARN"
+            ]
+            print("delivery: NOT READY (warnings treated as failures)")
+            for item in warnings[:6]:
+                print("  - %s: %s" % (item["id"], item["message"]))
+            print("next: resolve warnings or rerun without --strict")
+        else:
+            print("delivery: READY")
+            print("next: run full verification, then deliver")
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Validate ai-feature-flow baseline, plan and ledger artifacts."
+        description="Validate ai-feature-flow baseline, plan, ledger or tier1 artifacts."
     )
     parser.add_argument(
         "--dir",
@@ -663,6 +1089,27 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("plan", "delivery"),
         default="delivery",
         help="plan checks structure only; delivery also requires closed gates",
+    )
+    parser.add_argument(
+        "--tier",
+        choices=("1", "2"),
+        default=None,
+        help="artifact set: tier 1 uses tier1.md, tier 2 uses baseline/plan/ledger (default: auto-detect)",
+    )
+    parser.add_argument(
+        "--status",
+        action="store_true",
+        help="print a compact status and next action (exit 0 when readable)",
+    )
+    parser.add_argument(
+        "--check-git",
+        action="store_true",
+        help="verify commit hashes in baseline.md and ledger.md",
+    )
+    parser.add_argument(
+        "--check-review",
+        action="store_true",
+        help="verify the reviewer transcript used a different model",
     )
     parser.add_argument(
         "--strict",
@@ -682,21 +1129,44 @@ def main(argv: list[str] | None = None) -> int:
         print("missing workspace directory: %s" % directory, file=sys.stderr)
         return EXIT_USAGE
 
-    checker = Checker(directory, args.phase, args.strict)
-    checker.check_baseline()
-    checker.check_plan()
-    if args.phase == "delivery":
-        checker.check_ledger()
+    if args.tier:
+        tier = int(args.tier)
+    elif (directory / "tier1.md").is_file() and not (directory / "plan.md").is_file():
+        tier = 1
+    else:
+        tier = 2
+    checker = Checker(
+        directory,
+        args.phase,
+        args.strict,
+        tier=tier,
+        check_git=args.check_git,
+        check_review=args.check_review,
+    )
+    if tier == 1:
+        checker.check_tier1()
+    else:
+        checker.check_baseline()
+        checker.check_plan()
+        if args.phase == "delivery":
+            checker.check_ledger()
 
-    for item in checker.checks:
-        print("[%s] %s: %s" % (item["status"], item["id"], item["message"]))
+    if args.status:
+        checker.print_status()
+    else:
+        for item in checker.checks:
+            print("[%s] %s: %s" % (item["status"], item["id"], item["message"]))
 
     status = checker.result()
     payload = {
         "status": status,
         "phase": args.phase,
+        "tier": tier,
         "strict": bool(args.strict),
+        "check_git": bool(args.check_git),
+        "check_review": bool(args.check_review),
         "directory": str(directory),
+        "summary": checker.summary,
         "checks": checker.checks,
     }
     if args.json_out:
@@ -711,6 +1181,8 @@ def main(argv: list[str] | None = None) -> int:
             print("cannot write json-out %s: %s" % (out, exc), file=sys.stderr)
             return EXIT_USAGE
 
+    if args.status:
+        return EXIT_PASS
     print("RESULT: %s" % status)
     return EXIT_PASS if status == "PASS" else EXIT_FAIL
 

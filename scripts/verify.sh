@@ -9,18 +9,31 @@ set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 MODE=""
 ALLOW_EMPTY=0
+JSON_OUT=""
+EXPECT_JSON=0
 for arg in "$@"; do
+    if [ "$EXPECT_JSON" -eq 1 ]; then
+        JSON_OUT="$arg"
+        EXPECT_JSON=0
+        continue
+    fi
     case "$arg" in
         --allow-empty)
             ALLOW_EMPTY=1
             ;;
+        --json-out)
+            EXPECT_JSON=1
+            ;;
+        --json-out=*)
+            JSON_OUT="${arg#*=}"
+            ;;
         -h|--help)
-            printf 'usage: %s [full|quick|run|lib|gui] [--allow-empty]\n' "$0"
+            printf 'usage: %s [full|quick|run|lib|gui] [--allow-empty] [--json-out <path>]\n' "$0"
             exit 0
             ;;
         -*)
             printf 'unknown option: %s\n' "$arg" >&2
-            printf 'usage: %s [full|quick|run|lib|gui] [--allow-empty]\n' "$0" >&2
+            printf 'usage: %s [full|quick|run|lib|gui] [--allow-empty] [--json-out <path>]\n' "$0" >&2
             exit 2
             ;;
         *)
@@ -32,6 +45,10 @@ for arg in "$@"; do
             ;;
     esac
 done
+if [ "$EXPECT_JSON" -eq 1 ]; then
+    printf 'missing value for --json-out\n' >&2
+    exit 2
+fi
 MODE="${MODE:-full}"
 
 CONFIG="${WORKFLOW_ENV:-$ROOT/.claude/ai/workflow.env}"
@@ -51,7 +68,10 @@ BUILD_APP_CMD=""
 BUILD_TESTS_CMD=""
 GUI_SMOKE_CMD=""
 TEST_EXES=()
+TEST_CMDS=()
 TEST_RESULT_REGEX="test cases:|assertions:"
+TEST_CASES_REGEX="test cases:[[:space:]]*([0-9]+)"
+TEST_ASSERTIONS_REGEX="assertions:[[:space:]]*([0-9]+)"
 ERROR_PATTERN="error (C|LNK|MSB)[0-9]+|error:|错误"
 
 if [ ! -f "$CONFIG" ]; then
@@ -65,7 +85,10 @@ source "$CONFIG"
 mkdir -p "$LOG_DIR"
 cd "$ROOT" || exit 2
 
-SUMMARY="$LOG_DIR/summary-$(date '+%Y%m%d-%H%M%S')-$$.md"
+STAMP="$(date '+%Y%m%d-%H%M%S')-$$"
+SUMMARY="$LOG_DIR/summary-$STAMP.md"
+STEPS_FILE="$LOG_DIR/steps-$STAMP.tsv"
+: >"$STEPS_FILE"
 {
     printf '# Verification summary\n\n'
     printf -- '- time: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
@@ -89,13 +112,124 @@ summary_step()
     } >>"$SUMMARY"
 }
 
+record_step()
+{
+    local name="$1"
+    local kind="$2"
+    local command="$3"
+    local exit_code="$4"
+    local step_status="$5"
+    local log="$6"
+    local cases="$7"
+    local assertions="$8"
+    local summary="$9"
+    command="$(printf '%s' "$command" | tr '\t\n' '  ')"
+    summary="$(printf '%s' "$summary" | tr '\t\n' '  ')"
+    printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\n' \
+        "$name" "$kind" "$command" "$exit_code" "$step_status" \
+        "$log" "$cases" "$assertions" "$summary" >>"$STEPS_FILE"
+}
+
+extract_count()
+{
+    local pattern="${1:-}"
+    local log="$2"
+    local value=""
+    if [ -z "$pattern" ] || [ ! -f "$log" ]; then
+        printf ''
+        return 0
+    fi
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [[ "$line" =~ $pattern ]]; then
+            value="${BASH_REMATCH[1]}"
+        fi
+    done <"$log"
+    printf '%s' "$value"
+}
+
+summary_lines()
+{
+    local log="$1"
+    local joined=""
+    if [ ! -f "$log" ]; then
+        printf ''
+        return 0
+    fi
+    joined="$(grep -E "${TEST_RESULT_REGEX}" "$log" 2>/dev/null | tail -3 | tr '\n' '|')"
+    printf '%s' "${joined%|}"
+}
+
+write_json()
+{
+    local out="$1"
+    local status="$2"
+    python - "$STEPS_FILE" "$out" "$MODE" "$status" "$ROOT" "$CONFIG" <<'PY'
+import json
+import sys
+
+steps_path, out, mode, status, root, config = sys.argv[1:7]
+steps = []
+total_cases = 0
+total_assertions = 0
+try:
+    with open(steps_path, encoding="utf-8") as handle:
+        for line in handle:
+            parts = line.rstrip("\n").split("\x1f")
+            if len(parts) != 9:
+                continue
+            name, kind, command, exit_code, step_status, log, cases, assertions, summary = parts
+            case_count = int(cases) if cases.isdigit() else None
+            assertion_count = int(assertions) if assertions.isdigit() else None
+            if case_count:
+                total_cases += case_count
+            if assertion_count:
+                total_assertions += assertion_count
+            step = {
+                "name": name,
+                "kind": kind,
+                "command": command,
+                "exit": int(exit_code) if exit_code.isdigit() else exit_code,
+                "status": step_status,
+                "log": log,
+                "cases": case_count,
+                "assertions": assertion_count,
+                "summary": summary,
+            }
+            steps.append(step)
+except OSError:
+    pass
+
+payload = {
+    "status": status,
+    "mode": mode,
+    "root": root,
+    "config": config,
+    "steps": steps,
+    "totals": {
+        "cases": total_cases,
+        "assertions": total_assertions,
+    },
+}
+with open(out, "w", encoding="utf-8") as handle:
+    json.dump(payload, handle, ensure_ascii=False, indent=2)
+    handle.write("\n")
+PY
+}
+
 finish()
 {
     local result="$1"
     local rc="$2"
+    local json_path="${JSON_OUT:-${SUMMARY%.md}.json}"
     printf '\nRESULT: %s\n' "$result"
     printf 'RESULT: %s\n' "$result" >>"$SUMMARY"
-    printf 'summary: %s\n' "$SUMMARY"
+    if write_json "$json_path" "$result"; then
+        printf 'summary: %s\n' "$SUMMARY"
+        printf 'json: %s\n' "$json_path"
+    else
+        printf 'summary: %s\n' "$SUMMARY"
+        printf 'warning: cannot write JSON summary: %s\n' "$json_path" >&2
+    fi
     exit "$rc"
 }
 
@@ -112,49 +246,92 @@ run_cmd()
     printf '[%s] %s\n' "$name" "$cmd"
     bash -c "$cmd" >"$log" 2>&1
     local rc=$?
+    local cases_value
+    local assertions_value
+    local matched
+    cases_value="$(extract_count "${TEST_CASES_REGEX:-}" "$log")"
+    assertions_value="$(extract_count "${TEST_ASSERTIONS_REGEX:-}" "$log")"
+    matched="$(summary_lines "$log")"
     if [ "$rc" -ne 0 ]; then
         printf '  FAIL exit=%s log=%s\n' "$rc" "$log"
         grep -E "${ERROR_PATTERN}" "$log" | head -20
         tail -20 "$log"
         FAIL=1
         summary_step "$name" "$cmd" "$rc" "FAIL" "$log"
+        record_step "$name" "command" "$cmd" "$rc" "FAIL" "$log" \
+            "$cases_value" "$assertions_value" "$matched"
     else
         printf '  OK\n'
         summary_step "$name" "$cmd" "$rc" "OK" "$log"
+        record_step "$name" "command" "$cmd" "$rc" "OK" "$log" \
+            "$cases_value" "$assertions_value" "$matched"
+    fi
+}
+
+run_one_test()
+{
+    local name="$1"
+    local kind="$2"
+    local command="$3"
+    local runner_prefix="$4"
+    local log="$LOG_DIR/$name.log"
+    RAN=$((RAN + 1))
+    printf '[%s] %s\n' "$name" "$command"
+    if [ "$kind" = "exe" ] && [ ! -f "$command" ]; then
+        printf '  FAIL missing %s\n' "$command"
+        FAIL=1
+        summary_step "$name" "$command" "missing" "FAIL" "$log"
+        record_step "$name" "$kind" "$command" "missing" "FAIL" "$log" "" "" ""
+        return 0
+    fi
+    if [ -n "$runner_prefix" ]; then
+        bash -c "$command" >"$log" 2>&1
+    else
+        "$command" >"$log" 2>&1
+    fi
+    local rc=$?
+    local cases_value
+    local assertions_value
+    local matched
+    cases_value="$(extract_count "${TEST_CASES_REGEX:-}" "$log")"
+    assertions_value="$(extract_count "${TEST_ASSERTIONS_REGEX:-}" "$log")"
+    matched="$(summary_lines "$log")"
+    if [ -n "$matched" ]; then
+        printf '%s\n' "$matched" | tr '|' '\n' | tail -2
+    fi
+    if [ "$rc" -ne 0 ]; then
+        printf '  FAIL exit=%s log=%s\n' "$rc" "$log"
+        tail -20 "$log"
+        FAIL=1
+        summary_step "$name" "$command" "$rc" "FAIL" "$log"
+        record_step "$name" "$kind" "$command" "$rc" "FAIL" "$log" \
+            "$cases_value" "$assertions_value" "$matched"
+    else
+        printf '  OK\n'
+        summary_step "$name" "$command" "$rc" "OK" "$log"
+        record_step "$name" "$kind" "$command" "$rc" "OK" "$log" \
+            "$cases_value" "$assertions_value" "$matched"
     fi
 }
 
 run_tests()
 {
-    if [ "${#TEST_EXES[@]}" -eq 0 ]; then
-        printf '[tests] skipped (no TEST_EXES configured)\n'
-        return 0
-    fi
     local exe
+    local cmd
+    local index=0
     for exe in "${TEST_EXES[@]}"; do
-        local full="$ROOT/$exe"
-        local log="$LOG_DIR/test-$(basename "$exe").log"
-        RAN=$((RAN + 1))
-        printf '[test] %s\n' "$exe"
-        if [ ! -f "$full" ]; then
-            printf '  FAIL missing %s\n' "$full"
-            FAIL=1
-            summary_step "test-$(basename "$exe")" "$exe" "missing" "FAIL" "$log"
+        run_one_test "test-$(basename "$exe")" "exe" "$ROOT/$exe" ""
+    done
+    for cmd in "${TEST_CMDS[@]}"; do
+        if [ -z "$cmd" ]; then
             continue
         fi
-        "$full" >"$log" 2>&1
-        local rc=$?
-        grep -E "${TEST_RESULT_REGEX}" "$log" | tail -2
-        if [ "$rc" -ne 0 ]; then
-            printf '  FAIL exit=%s log=%s\n' "$rc" "$log"
-            tail -20 "$log"
-            FAIL=1
-            summary_step "test-$(basename "$exe")" "$exe" "$rc" "FAIL" "$log"
-        else
-            printf '  OK\n'
-            summary_step "test-$(basename "$exe")" "$exe" "$rc" "OK" "$log"
-        fi
+        index=$((index + 1))
+        run_one_test "test-cmd-$index" "command" "$cmd" "bash"
     done
+    if [ "${#TEST_EXES[@]}" -eq 0 ] && [ "${#TEST_CMDS[@]}" -eq 0 ]; then
+        printf '[tests] skipped (no TEST_EXES or TEST_CMDS configured)\n'
+    fi
 }
 
 case "$MODE" in
@@ -183,7 +360,7 @@ case "$MODE" in
         run_cmd gui "${GUI_SMOKE_CMD}"
         ;;
     *)
-        printf 'usage: %s [full|quick|run|lib|gui] [--allow-empty]\n' "$0"
+        printf 'usage: %s [full|quick|run|lib|gui] [--allow-empty] [--json-out <path>]\n' "$0"
         exit 2
         ;;
 esac

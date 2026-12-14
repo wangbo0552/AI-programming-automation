@@ -10,7 +10,7 @@ description: 整分支或高风险改动终审清单，覆盖数据删除、崩�
 - 独立上下文 + 与实现不同的模型。当前实现会话不能自评。
 - 输入是整分支 diff + 基线行为契约，不是实现者自述。
 - 每条发现先验证再修。
-- 把实现者与评审者的模型/会话写入账本；`flow_check.py --phase delivery` 会校验两者不同。
+- 把实现者与评审者的模型/会话、reviewer transcript 路径写入账本；`flow_check.py --phase delivery --check-review` 会读取 transcript 校验模型确实不同。
 
 ## 评审范围与预算
 
