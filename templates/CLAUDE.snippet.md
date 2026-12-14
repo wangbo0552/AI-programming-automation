@@ -9,7 +9,7 @@ portable part.
 - Non-trivial software changes (new features, ports/clones, data migrations, cross-module refactors, risky fixes) use the `ai-feature-flow` skill as the primary workflow.
 - Testing an existing feature, migration, desktop GUI, analysis pipeline or permission behavior uses `ai-test-flow`: plan → preflight → sandbox → execute → evidence → cleanup → report.
 - Brainstorming (`ai-brainstorm`) is only for unresolved product decisions: do not ask what code or docs can answer, ask unresolved decisions in one batch with recommended defaults, and do not let it replace the baseline, gates or ledger.
-- Method skills: `ai-brainstorm` (unresolved product decisions), `ai-tdd` (behavior changes), `ai-debug` (failure diagnosis), `ai-subagent-dev` (independent multi-task execution). Workflow skills own phases, gates and artifacts; method skills return results.
+- Method skills: `ai-brainstorm` (unresolved product decisions), `ai-tdd` (behavior changes), `ai-debug` (failure diagnosis), `ai-subagent-dev` (independent multi-task execution). Workflow skills own phases, artifacts and delivery gates; method skills own techniques and technique-level discipline and return results.
 - On first use in a repository, initialize the workspace: `bash <plugin-root>/scripts/init_workspace.sh . --with-skeletons --profile auto` (the flags are optional; `--with-skeletons` adds `baseline.md`, `plan.md`, `ledger.md` and `tier1.md`, `--profile` generates C++/Qt build/test commands).
 - If the project forbids automatic builds, ask once in Phase 0 for build authorization covering both the baseline and delivery.
 
@@ -48,7 +48,7 @@ portable part.
 
 - Test first (`ai-tdd`): write the failing test, confirm it fails for the right reason, implement minimally, watch it pass, then refactor under test protection; use assertion-first GUI/UIA checks when unit tests are impractical.
 - Batch review every 3–4 tasks; review tasks carrying `data`/`concurrency`/`contract`/`security` risk flags individually.
-- For a frozen plan with independent tasks, use `ai-subagent-dev`: task brief → fresh implementer subagent (`ai-tdd`) → independent task reviewer (spec compliance + code quality, different model) → scoped fix loop (max 3 rounds) → final whole-branch review by `ai-risk-review`. The main session owns the ledger and does not fix review findings itself.
+- For a frozen plan with independent tasks, use `ai-subagent-dev`: task brief → fresh implementer subagent (`ai-tdd`) → independent task reviewer (spec compliance + code quality, separate context; a different model when available) → scoped fix loop (max 3 rounds) → final whole-branch review by `ai-risk-review`. The main session owns the ledger and does not fix review findings itself.
 - Run the behavior diff against the main branch once per batch.
 - Record task, commit, test evidence, rulings and deviations in a ledger.
 
@@ -77,7 +77,7 @@ portable part.
 
 ## Review
 
-- Final review uses a separate context and a model different from the implementer. Record both models/sessions and the reviewer transcript in the ledger; `flow_check --check-review` verifies the transcript model.
+- Final review uses a separate context/session from the implementer; a different model is recommended when available but is not required. Record both models/sessions and the reviewer transcript in the ledger; `flow_check --check-review` verifies the transcript exists and matches the recorded reviewer model.
 - Feed the reviewer the branch diff, new-file list, baseline and plan — not the whole repository.
 - Findings need `file:line`, a concrete failure scenario and a fix suggestion.
 - Review budget: cover at most the changed files plus their direct callers (≤20 files) and report at most 15 findings; list what is still uncovered and stop.

@@ -125,8 +125,10 @@ Required sections:
   and status must be filled.
 - `## Review provenance`: `Implementer model / session`,
   `Reviewer model / session`, `Reviewer agent / transcript`, `Review date`,
-  `Review input`. The implementer and reviewer models must differ.
-  `--check-review` reads the transcript and verifies the model difference.
+  `Review input`. Record both models; a different reviewer model is
+  recommended when available but not required. Independence comes from a
+  separate context/session. `--check-review` reads the transcript and verifies
+  it exists and matches the recorded reviewer model.
 - `## Review findings`: a 5-column table (`#`, finding, severity, verified,
   disposition); every finding must be verified and disposed.
 - `## Deviations`: any non-empty row needs an approver.
@@ -203,8 +205,8 @@ Method-skill handoffs:
   frozen multi-task plans with independent tasks. Task briefs, implementer
   reports and review packages are files under `.claude/ai/subagent/`. The main
   session owns `ledger.md`, commit records and gates. Per-task reviews do not
-  replace the `ai-risk-review` whole-branch final review; the final review
-  model and reviewer transcript go into `ledger.md` `## Review provenance`.
+  replace the `ai-risk-review` whole-branch final review; the reviewer
+  model/session and transcript go into `ledger.md` `## Review provenance`.
 
 ## 7. Change policy
 

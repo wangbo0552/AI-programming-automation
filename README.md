@@ -80,7 +80,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - Tier 1（风险标记）：规模仍属 Tier 1 且可 revert，但触及 `data`/`concurrency`/`contract`/`security` 时，加一次聚焦评审和失败路径测试；
 - Tier 2：不可逆、单会话做不完/一次审不完，或需要整分支终审，走完整流程；
 - 分级看功能，评审看任务；`>4 个任务` 只是跨会话预警，硬阈值是“一个会话做不完”；
-- Tier 2 交付前运行 `flow_check.py --phase delivery`（`--check-git --check-review` 校验 commit 与评审 transcript），Tier 1 用 `--tier 1`；计划、账本、评审来源或手工验收未闭合时阻断交付。
+- Tier 2 交付前运行 `flow_check.py --phase delivery`（`--check-git --check-review` 校验 commit，并校验 reviewer transcript 与账本评审者模型一致），Tier 1 用 `--tier 1`；计划、账本、评审来源或手工验收未闭合时阻断交付。
 
 触发示例：`用 ai-feature-flow 做这个跨模块功能`、`把参考项目的这个功能移植过来`、`实现这个新功能`。
 
@@ -129,7 +129,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - 所有交接走文件（`.claude/ai/subagent/`）：task brief、实现报告、单文件 review package；子代理不继承主会话历史；
 - 每任务独立实现子代理遵循 `ai-tdd`；任务评审必须给出规格符合 + 代码质量两项结论；
 - 修复循环最多 3 轮，每轮后做限定范围复审；Minor 延后到终审，与计划冲突的发现由主会话裁决并记入账本；
-- 显式指定模型；评审者与实现者不同模型（风险标记任务必须）；
+- 评审者在独立上下文/新会话中工作；能指定不同模型时优先指定（模型不同是加分项，不是硬性条件）；风险标记任务必须保留 reviewer transcript；
 - 全部任务完成后仍调用 `ai-risk-review` 做整分支终审并写入 `ledger.md` Review provenance；不替代 `ai-verify` 与 `flow_check.py --phase delivery`；
 - 配套提示词：`prompts/implementer.md`、`prompts/task-reviewer.md`、`prompts/re-review.md`。
 
@@ -166,9 +166,9 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 整分支或高风险改动终审清单：数据安全、崩溃窗口、并发锁、事务、路径安全、既有行为、侵入性、测试覆盖、线程与 UI。
 
-- 独立上下文 + 与实现不同的模型；
+- 独立上下文/新会话；当前实现会话不能自评；能使用不同模型时优先使用，单模型不阻塞；
 - 输入只给分支 diff、新增文件清单、基线契约与计划，不喂全仓；
-- 评审来源（模型/会话/reviewer transcript）写入账本，`flow_check --check-review` 可校验 transcript 模型确实不同；
+- 评审来源（模型/会话/reviewer transcript）写入账本，`flow_check --check-review` 校验 transcript 存在且与账本评审者模型一致；
 - 每条发现必须有 `file:line`、失败场景与修复建议；
 - 评审预算用可观测口径（覆盖文件 ≤ 20 个、发现 ≤ 15 条、列出未覆盖项）；第三方库内部与参考实现既有局限不计为本次缺陷；
 - 先验证发现，再修复。
@@ -259,7 +259,7 @@ GUI_SMOKE_CMD=""
 - **证据**：工件走文件；没有落盘的证据等同于没有发生。
 - **账本**：任务、commit、测试证据、裁决、偏差，跨会话可恢复。
 - **会话预算**：单会话超过成本/轮次/上下文阈值就落账本、换会话。
-- **独立评审**：独立上下文 + 与实现不同的模型。
+- **独立评审**：独立上下文/新会话；不同模型是推荐项，不是硬性条件。
 - **检索纪律**：符号问题走代码智能工具，宽读派子代理，grep 只用于字面文本。
 
 ## 仓库结构
@@ -355,7 +355,7 @@ CI 在 push 与 PR 时运行同一入口（Ubuntu Python 3.10/3.12 矩阵 + Wind
 技能路由评测（可选，会启动真实 Claude 子进程并消耗额度）：
 
 ```bash
-claude plugin eval . --case test-flow --runs 1 --max-cost-usd 2 --no-publish --trust-plugin
+claude plugin eval . --case skill-routing/test-flow --runs 1 --max-cost-usd 2 --no-publish --trust-plugin
 ```
 
 完整用例与说明见 [`evals/README.md`](evals/README.md)。
@@ -365,8 +365,8 @@ claude plugin eval . --case test-flow --runs 1 --max-cost-usd 2 --no-publish --t
 发布版本：
 
 ```bash
-git tag v0.8.0
-git push origin v0.8.0
+git tag v0.9.0
+git push origin v0.9.0
 ```
 
 ## 安全与脱敏

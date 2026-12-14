@@ -19,7 +19,7 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；Wind
 | 级别 | 判定 | 流程 |
 |---|---|---|
 | Tier 0 | 问答、查代码、不改变行为的单行修改 | 直接做 |
-| Tier 1 | 同时满足：① 单会话可完成并自证（≤4 个 commit-sized 任务，diff 可一次审完，通常 ≤400 行有效改动）；② revert 可恢复，且不会不可逆地改变已落盘数据/格式、公共接口/错误码、并发语义；③ 不需要整分支独立终审 | 内联实现 + 定向验证（`tier1.md`） |
+| Tier 1 | 同时满足：① 单会话可完成并自证（通常 ≤4 个 commit-sized 任务，diff 可一次审完，通常 ≤400 行有效改动）；② revert 可恢复，且不会不可逆地改变已落盘数据/格式、公共接口/错误码、并发语义；③ 不需要整分支独立终审 | 内联实现 + 定向验证（`tier1.md`） |
 | Tier 1（风险标记） | 满足 Tier 1 的规模且可 revert，但触及 `data`/`concurrency`/`contract`/`security` 风险面 | `tier1.md` + 该变更单独评审 + 失败路径测试；仍然不建 `baseline.md`/`plan.md`/`ledger.md` |
 | Tier 2 | 任一：① 不可逆（用户数据、持久化格式、配置 schema、公共契约、并发语义）；② 单会话做不完或 diff 一次审不完；③ 需要整分支独立终审 | 下面的完整流程 |
 
@@ -123,7 +123,7 @@ Tier 1 的风险评审和 Tier 2 的 Phase 2 使用同一套标记：
 - 调用 `ai-verify`：全量构建/测试、UI 冒烟与证据门禁；没有输出不得声称通过。
 - 行为、数据迁移、分析流水线或权限测试走 `ai-test-flow`；E2E 证据由它产出，用 `scripts/e2e_report.py` 汇总。
 - 只格式化改动行，确认没有范围外文件被修改；回填手工验收。
-- 交付前运行 `.claude/ai/flow_check.py --phase delivery`；需要更强证据时加 `--check-git --check-review`（校验账本 commit 与 reviewer transcript）；`RESULT: FAIL` 时不得交付。
+- 交付前运行 `.claude/ai/flow_check.py --phase delivery`；需要更强证据时加 `--check-git --check-review`（校验账本 commit，并校验 reviewer transcript 与账本评审者模型一致）；`RESULT: FAIL` 时不得交付。
 - Tier 1 交付前运行 `.claude/ai/flow_check.py --tier 1`。
 - 提交建议按模块分组，提交前给用户预审。
 

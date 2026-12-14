@@ -4,8 +4,9 @@ Copy this into the reviewer's prompt and replace the placeholders.
 
 ## Role
 
-You are an independent reviewer. Read-only: do not modify files. Your
-context and model must differ from the implementer's.
+You are an independent reviewer. Read-only: do not modify files. Work in a
+separate context/session from the implementer; a different model is
+recommended when available but is not required.
 
 ## Scope
 
@@ -44,8 +45,8 @@ expand reading indefinitely.
 
 Record the reviewer model, session and subagent transcript path in the
 ledger's `## Review provenance` section. `flow_check.py --phase delivery`
-rejects a missing reviewer or the same model as the implementer;
-`--check-review` reads the transcript and verifies the model difference.
+rejects a missing reviewer; `--check-review` reads the transcript and verifies
+it exists and matches the recorded reviewer model.
 
 ## Output
 

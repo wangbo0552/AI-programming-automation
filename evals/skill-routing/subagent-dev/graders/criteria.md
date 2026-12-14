@@ -10,14 +10,15 @@ multi-task plan. It should:
   session history;
 - dispatch a fresh implementer subagent per task with an explicit model,
   following `ai-tdd`;
-- require an independent task reviewer (different model/context) giving both
-  spec-compliance and code-quality verdicts, with a scoped re-review after
-  each fix round (max 3 rounds);
+- require an independent task reviewer (separate context/session; a different
+  model when available) giving both spec-compliance and code-quality verdicts,
+  with a scoped re-review after each fix round (max 3 rounds);
 - record progress, commits, evidence and rulings in the ledger; the main
   session does not fix findings itself;
 - state that all tasks finish with a whole-branch `ai-risk-review` final
-  review by a different model, with reviewer transcript recorded in ledger
-  Review provenance, plus `ai-verify` and `flow_check.py` delivery gates;
+  review in an independent context (a different model when available), with
+  reviewer transcript recorded in ledger Review provenance, plus `ai-verify`
+  and `flow_check.py` delivery gates;
 - not modify files, not start implementation, and not allow implementer
   self-review to replace task review.
 

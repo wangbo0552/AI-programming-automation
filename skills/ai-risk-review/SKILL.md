@@ -7,11 +7,11 @@ description: 整分支、高风险改动或 Tier 1 风险标记改动的终审�
 
 ## 执行要求
 
-- 独立上下文 + 与实现不同的模型。当前实现会话不能自评。
+- 独立上下文/新会话；当前实现会话不能自评。能使用不同模型时优先使用，单模型环境不阻塞交付。
 - 输入是整分支 diff + 基线行为契约，不是实现者自述。
 - Tier 1 风险标记改动只审该改动 diff + `tier1.md` 的风险标记与测试证据；不要求 `baseline.md`/`plan.md`。
 - 每条发现先验证再修。
-- 把实现者与评审者的模型/会话、reviewer transcript 路径写入账本；`flow_check.py --phase delivery --check-review` 会读取 transcript 校验模型确实不同。
+- 把实现者与评审者的模型/会话、reviewer transcript 路径写入账本；`flow_check.py --phase delivery --check-review` 会读取 transcript，校验其存在且与账本记录的评审者模型一致。
 
 ## 评审范围与预算
 

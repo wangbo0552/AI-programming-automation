@@ -1,6 +1,6 @@
 ---
 name: ai-subagent-dev
-description: 用独立上下文的子代理逐任务执行已冻结的实现计划：生成任务 brief、派实现子代理、派独立任务评审（规格符合 + 代码质量）、限定范围修复循环，最后由独立模型做整分支终审；用于任务基本独立、已冻结计划的多任务实现；不用于制定计划（用 ai-feature-flow）、单任务或强耦合内联实现、替代整分支风险评审（用 ai-risk-review）或测试执行（用 ai-test-flow）。Execute a frozen implementation plan task-by-task with fresh implementer subagents and independent task reviewers (spec compliance + code quality, scoped fix loop), then a whole-branch final review by a different model; not for planning (ai-feature-flow), single or tightly-coupled inline tasks, replacing whole-branch risk review (ai-risk-review) or test execution (ai-test-flow).
+description: 用独立上下文的子代理逐任务执行已冻结的实现计划：生成任务 brief、派实现子代理、派独立任务评审（规格符合 + 代码质量）、限定范围修复循环，最后由独立上下文/新会话做整分支终审（不同模型可选）；用于任务基本独立、已冻结计划的多任务实现；不用于制定计划（用 ai-feature-flow）、单任务或强耦合内联实现、替代整分支风险评审（用 ai-risk-review）或测试执行（用 ai-test-flow）。Execute a frozen implementation plan task-by-task with fresh implementer subagents and independent task reviewers (spec compliance + code quality, scoped fix loop), then a whole-branch final review in an independent context (a different model when available); not for planning (ai-feature-flow), single or tightly-coupled inline tasks, replacing whole-branch risk review (ai-risk-review) or test execution (ai-test-flow).
 ---
 
 # AI Subagent Dev
@@ -35,6 +35,12 @@ description: 用独立上下文的子代理逐任务执行已冻结的实现计�
 - 同一失败连续 3 次或根因不明转 `ai-debug`；
 - 全部任务完成后仍必须调用 `ai-risk-review` 做整分支终审。
 
+## 环境约束与回退
+
+- **单模型**：允许。评审仍必须是新会话/子代理，不能共享实现上下文；记录实际模型即可。
+- **没有子代理工具**：退回 `ai-feature-flow` Phase 2 内联执行；不要伪造独立评审。可在账本注明“未使用子代理”，整分支终审仍由 `ai-risk-review` 在独立会话完成。
+- **没有独立会话/模型且任务不可内联**：停止并询问用户；同一会话自评不计为独立评审。
+
 ## 准备
 
 1. **确认隔离工作区**：在功能分支或 worktree 中工作；不要在 main/master 上直接实现（除非用户明确同意）。确认干净起点与 BASE。
@@ -64,7 +70,7 @@ description: 用独立上下文的子代理逐任务执行已冻结的实现计�
 | 多文件集成、需要判断 | 标准模型 |
 | 架构/设计判断、大范围理解 | 最强模型 |
 
-不指定模型会继承主会话模型（可能最贵且不符合任务需要）。评审子代理使用与实现者**不同的模型**；风险标记任务的评审必须不同模型并保留 transcript 路径。
+不指定模型会继承主会话模型（可能最贵且不符合任务需要）。评审子代理必须使用独立上下文/新会话；能指定与实现者不同的模型时优先指定（单模型允许）。风险标记任务必须保留 reviewer transcript 路径。
 
 派发时必须给子代理：
 
@@ -150,9 +156,9 @@ description: 用独立上下文的子代理逐任务执行已冻结的实现计�
 所有任务完成后：
 
 1. 生成整分支评审包（`git merge-base main HEAD` 到 HEAD 的 log/stat/diff）；
-2. 调用 `ai-risk-review`，使用独立上下文 + 与实现者不同的模型；按 `ai-feature-flow` Phase 3 与 `templates/review-brief.md` 的预算执行；
+2. 调用 `ai-risk-review`，使用独立上下文/新会话（不同模型可选）；按 `ai-feature-flow` Phase 3 与 `templates/review-brief.md` 的预算执行；
 3. 输入：整分支 diff、新增文件清单、`baseline.md`、`plan.md`、延后的 Minor 与所有 `Ruling` 记录；
-4. 将评审者模型/会话/transcript 路径写入 `ledger.md` 的 `## Review provenance`，发现写入 `## Review findings`；`flow_check.py --phase delivery --check-review` 会校验模型差异；
+4. 将评审者模型/会话/transcript 路径写入 `ledger.md` 的 `## Review provenance`，发现写入 `## Review findings`；`flow_check.py --phase delivery --check-review` 会校验 transcript 存在且与账本评审者模型一致；
 5. 终审发现：派**一个**实现子代理统一修复（不要每个发现各派一个），随后做一次限定范围复审；残留发现按裁决规则处理并记录；仍有阻塞项交用户决定；
 6. 逐任务评审不能替代本次终审，也不能替代 `ai-verify` 与 `flow_check.py --phase delivery` 交付门禁。
 
