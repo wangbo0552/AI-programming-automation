@@ -13,7 +13,7 @@ ran in one session.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File uia_smoke.ps1 `
-    -ProcessName MyApp -Steps steps.json `
+    -ProcessName MyApp -Steps steps.json -Elevate `
     -FailureScreenshot evidence/failure.png `
     -Report evidence/uia-report.json
 ```
@@ -25,9 +25,17 @@ powershell -ExecutionPolicy Bypass -File uia_smoke.ps1 `
     -WindowTitle "My App" -Steps steps.json
 ```
 
-Exit code `0` means every step succeeded; `1` means a step failed. The optional
-`-FailureScreenshot` is captured on the first failure. The optional `-Report`
-writes a per-step JSON report. Convert it to the E2E case format:
+`-Elevate` relaunches the driver once through UAC when the target app runs
+elevated. Use it for the whole steps file, not per step. Without it, a target
+that runs at a higher integrity is reported as `BLOCKED(environment)` before
+the UIA work starts, instead of failing later with an empty UIA tree.
+
+Exit code `0` means every step succeeded, `1` means a step failed, `3` means
+the environment blocked the run (for example an elevation mismatch or a
+cancelled UAC). The optional `-FailureScreenshot` is captured on the first
+failure or block. The optional `-Report` writes a per-step JSON report with
+`result`, `environment` (`driverElevation`, `targetElevation`,
+`elevationCount`) and `steps`. Convert it to the E2E case format:
 
 ```bash
 python .claude/ai/uia_to_cases.py --report evidence/uia-report.json \
@@ -36,9 +44,10 @@ python .claude/ai/e2e_report.py --results cases.json \
     --out-dir .claude/ai/test-runs/<run> --evidence-dir evidence
 ```
 
-`uia_to_cases.py` maps `OK -> pass`, `SKIP -> skip(expected)` and
-`FAIL -> fail(product)`; a report whose overall result is FAIL but which has
-no failed step gets a synthetic failure case.
+`uia_to_cases.py` maps `OK -> pass`, `SKIP -> skip(expected)`,
+`FAIL -> fail(product)` and `BLOCKED -> blocked(environment)`; a report whose
+overall result is FAIL or BLOCKED but which has no matching step gets a
+synthetic case.
 
 ## Step file
 
@@ -63,6 +72,8 @@ no failed step gets a synthetic failure case.
 | action | fields | behavior |
 |---|---|---|
 | `click` | `idSuffix` or `name`, optional `retry` | Invoke, SelectionItem, then mouse fallback |
+| `click_at` | `x`, `y` | physical mouse click at screen coordinates (use for controls without UIA children, e.g. table cells) |
+| `refresh` | — | restore/foreground the main window and force `RedrawWindow`; use before a screenshot after programmatic page switches |
 | `set` | `idSuffix` or `name`, `value` | `ValuePattern.SetValue` |
 | `keys` | `idSuffix` or `name`, `value` | focus the element and send `SendKeys` (e.g. `^v`) |
 | `find` | `idSuffix`, `name`, `text`, `regex` | print control type or fail |
@@ -94,11 +105,20 @@ with the ANSI code page and corrupt CJK text.
 
 ## Elevation and UIPI
 
-- A normal-integrity driver cannot send input to an elevated app. Run the
-  driver at the same integrity level as the app, or avoid elevation by fixing
-  data-directory permissions / using a sandbox copy.
-- Prefer one elevated driver session over one UAC prompt per test step.
-- Record the elevation count in the test report; it is a cost metric.
+- UIPI blocks a lower-integrity driver from reading or sending input to a
+  higher-integrity app. The driver compares its token elevation with the
+  target process at startup; `target elevated + driver normal` prints
+  `ELEVATION_MISMATCH` and exits `3` (`BLOCKED(environment)`).
+- Use `-Elevate` for a target that requires administrator rights. The parent
+  process requests UAC once, then the elevated child runs the full steps file.
+  A cancelled UAC is a block, not a failure; retrying the same step is not a
+  fix.
+- A driver at a higher integrity can drive a lower-integrity app; the startup
+  check only blocks the unsafe direction.
+- Avoid elevation when possible: fix data-directory ACLs or use a writable
+  sandbox copy.
+- `-Report` records `environment.driverElevation`, `environment.targetElevation`
+  and `environment.elevationCount`; elevation count is a cost metric.
 
 ## Caveats
 
@@ -113,7 +133,21 @@ with the ANSI code page and corrupt CJK text.
   dialog or the `keys` action. `SendKeys` treats `+^%~(){}[]` specially, so
   escape or avoid those characters in literal text.
 - Qt checkboxes/radio buttons expose TogglePattern; use `toggle`/`get_state`
-  rather than assuming an `is_checked` API.
+  rather than assuming an `is_checked` API. A tristate checkbox (for example a
+  filtered "select all") cycles through PartiallyChecked; `toggle` with
+  `state` reads the state and clicks until the requested value is reached, so
+  assert the resulting count label as well.
+- QTableWidget cells are not exposed as UIA children in all Qt versions; the
+  table node may have no `DataItem` descendants. Select rows with a search
+  filter plus the select-all checkbox, or use `click_at` with the table's
+  rectangle; assert the plan/summary labels and the database, not cell text.
+- Programmatic page switches can leave a stale frame even though the UIA tree
+  is current. Run `{"action":"refresh"}` before a screenshot or `assert_text`
+  that depends on repaint.
+- Native folder pickers are `#32770` windows of the same process: the folder
+  edit is often `AutomationId` `1152` and the confirm button `1`. Prefer
+  `set` on `idSuffix: "1152"` plus `click` on the localized button, or use
+  `keys`/`click_at` when the localization is unknown.
 - After a crash the window handle is invalid; `wait_for` and `crash_check`
   stop early instead of polling a dead UI.
 - Screenshots capture the primary screen only; run on an unlocked desktop.

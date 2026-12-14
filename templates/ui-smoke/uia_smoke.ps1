@@ -2,13 +2,19 @@
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File uia_smoke.ps1 `
-#       -ProcessName MyApp -Steps steps.json `
+#       -ProcessName MyApp -Steps steps.json [-Elevate] `
 #       [-FailureScreenshot failure.png] [-Report report.json]
+#
+# -Elevate relaunches this driver once through UAC when the target app runs
+# elevated. Without it, an elevation mismatch is reported as BLOCKED (exit 3)
+# instead of failing later with an empty UIA tree.
 #
 # Steps file: a JSON array. Existing actions:
 #   {"action":"set","idSuffix":"edtUserName","value":"YOUR_USER"}
 #   {"action":"click","idSuffix":"btnLogin"}
 #   {"action":"click","name":"Import"}
+#   {"action":"click_at","x":640,"y":360}
+#   {"action":"refresh"}
 #   {"action":"find","idSuffix":"mainTable"}
 #   {"action":"assert","idSuffix":"mainTable"}
 #   {"action":"wait","ms":1000}
@@ -29,14 +35,16 @@
 #   {"action":"keys","idSuffix":"edtPath","value":"^v"}
 #
 # Common fields: label, timeoutMs, intervalMs, retry, optional, text, regex.
-# Exit code 0 means every step succeeded; 1 means a step failed.
+# Exit code 0 = PASS, 1 = FAIL, 3 = BLOCKED(environment).
 
 param(
     [Parameter(Mandatory = $true)][string]$Steps,
     [string]$ProcessName = "",
     [string]$WindowTitle = "",
     [string]$FailureScreenshot = "",
-    [string]$Report = ""
+    [string]$Report = "",
+    [switch]$Elevate,
+    [int]$ElevationCount = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -51,6 +59,64 @@ public class Win32Smoke {
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool RedrawWindow(IntPtr hWnd, IntPtr updateRect, IntPtr updateRgn, uint flags);
+}
+"@
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class Win32Elevation {
+  [DllImport("advapi32.dll", SetLastError = true)]
+  private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  private static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);
+  [DllImport("kernel32.dll")]
+  private static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32.dll")]
+  private static extern bool CloseHandle(IntPtr handle);
+  [DllImport("advapi32.dll", SetLastError = true)]
+  private static extern bool GetTokenInformation(IntPtr tokenHandle, int informationClass, IntPtr information, int length, out int returnLength);
+
+  private static int QueryElevation(IntPtr process) {
+    IntPtr token;
+    if (!OpenProcessToken(process, 0x0008, out token)) {
+      return -1;
+    }
+    try {
+      IntPtr buffer = Marshal.AllocHGlobal(4);
+      try {
+        int size;
+        if (!GetTokenInformation(token, 20, buffer, 4, out size)) {
+          return -1;
+        }
+        return Marshal.ReadInt32(buffer);
+      }
+      finally {
+        Marshal.FreeHGlobal(buffer);
+      }
+    }
+    finally {
+      CloseHandle(token);
+    }
+  }
+
+  public static int GetCurrentElevation() {
+    return QueryElevation(GetCurrentProcess());
+  }
+
+  public static int GetProcessElevation(int processId) {
+    IntPtr process = OpenProcess(0x1000, false, processId);
+    if (process == IntPtr.Zero) {
+      return -2;
+    }
+    try {
+      return QueryElevation(process);
+    }
+    finally {
+      CloseHandle(process);
+    }
+  }
 }
 "@
 Add-Type @"
@@ -77,6 +143,10 @@ $script:MainWindow = $null
 $script:MainWindowHandle = 0
 $script:Results = @()
 $script:HadFailure = $false
+$script:Blocked = $false
+$script:DriverElevation = "unknown"
+$script:TargetElevation = "unknown"
+$script:ElevationCount = $ElevationCount
 $script:StartedAt = Get-Date
 
 function Save-Screenshot([string]$path) {
@@ -122,13 +192,23 @@ function Write-Report() {
         New-Item -ItemType Directory -Force -Path $parent | Out-Null
     }
     $state = "PASS"
-    if ($script:HadFailure) { $state = "FAIL" }
+    if ($script:Blocked) {
+        $state = "BLOCKED"
+    }
+    elseif ($script:HadFailure) {
+        $state = "FAIL"
+    }
     $payload = [pscustomobject]@{
         result = $state
         started = $script:StartedAt.ToString("o")
+        environment = [pscustomobject]@{
+            driverElevation = $script:DriverElevation
+            targetElevation = $script:TargetElevation
+            elevationCount = $script:ElevationCount
+        }
         steps = $script:Results
     }
-    $json = $payload | ConvertTo-Json -Depth 6
+    $json = $payload | ConvertTo-Json -Depth 8
     # UTF8Encoding(false): Windows PowerShell 5.1 Set-Content -Encoding UTF8
     # writes a BOM, which breaks strict JSON readers.
     $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -158,6 +238,32 @@ function Fail([string]$message) {
     }
     Write-Report
     exit 1
+}
+
+function Blocked([string]$message) {
+    [Console]::Error.WriteLine("BLOCKED " + $message)
+    if ($FailureScreenshot) {
+        try {
+            Save-Screenshot $FailureScreenshot
+            [Console]::Error.WriteLine(
+                "blocked screenshot: " + $FailureScreenshot)
+        }
+        catch {
+            [Console]::Error.WriteLine(
+                "warn: cannot save blocked screenshot: " + $_.Exception.Message)
+        }
+    }
+    $script:Blocked = $true
+    $script:Results += [pscustomobject]@{
+        index = 0
+        label = "blocked"
+        action = "blocked"
+        status = "BLOCKED"
+        detail = $message
+        time = (Get-Date -Format "HH:mm:ss")
+    }
+    Write-Report
+    exit 3
 }
 
 function Get-TargetProcess {
@@ -404,7 +510,71 @@ function Invoke-ExpectDialog($step, [int]$index, [string]$label,
     Add-Result $index $label $step.action "OK" ("dialog: " + $dialogName)
 }
 
+function Test-IsElevated {
+    return ([Win32Elevation]::GetCurrentElevation() -eq 1)
+}
+
+function Start-ElevatedSelf {
+    if (-not $PSCommandPath) {
+        Blocked "cannot relaunch elevated: script path is unavailable"
+    }
+    $script:ElevationCount = $ElevationCount + 1
+    $arguments = @(
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "`"$PSCommandPath`"",
+        "-Steps", "`"$Steps`"",
+        "-ElevationCount", "$($script:ElevationCount)"
+    )
+    if ($Elevate) { $arguments += "-Elevate" }
+    if ($ProcessName) { $arguments += @("-ProcessName", "`"$ProcessName`"") }
+    if ($WindowTitle) { $arguments += @("-WindowTitle", "`"$WindowTitle`"") }
+    if ($FailureScreenshot) {
+        $arguments += @("-FailureScreenshot", "`"$FailureScreenshot`"")
+    }
+    if ($Report) { $arguments += @("-Report", "`"$Report`"") }
+    $line = $arguments -join " "
+    try {
+        $child = Start-Process -FilePath "powershell.exe" `
+            -ArgumentList $line -Verb RunAs -Wait -PassThru
+        return $child.ExitCode
+    }
+    catch {
+        Blocked ("elevation required but UAC was not approved: " +
+            $_.Exception.Message)
+    }
+}
+
+if ($Elevate -and -not (Test-IsElevated)) {
+    $script:DriverElevation = "medium"
+    $elevatedExit = Start-ElevatedSelf
+    exit $elevatedExit
+}
+$script:DriverElevation = if (Test-IsElevated) { "elevated" } else { "medium" }
+
 $process = Get-TargetProcess
+$targetCode = [Win32Elevation]::GetProcessElevation($process.Id)
+switch ($targetCode) {
+    1 { $script:TargetElevation = "elevated" }
+    0 { $script:TargetElevation = "medium" }
+    default { $script:TargetElevation = "unknown" }
+}
+if ($targetCode -eq 1 -and -not (Test-IsElevated)) {
+    $hint = if ($Elevate) {
+        "the elevated child did not start"
+    }
+    else {
+        "rerun with -Elevate (one UAC prompt)"
+    }
+    Blocked ("ELEVATION_MISMATCH driver=medium target=elevated " +
+        "pid=$($process.Id); " + $hint)
+}
+if ($targetCode -lt 0) {
+    [Console]::Error.WriteLine(
+        "warn: cannot query target elevation; if UIA sees only a " +
+        "top-level Pane, rerun with -Elevate")
+}
+
 if (-not [Win32Smoke]::SetForegroundWindow($process.MainWindowHandle)) {
     [Console]::Error.WriteLine(
         "warn: could not bring the window to the foreground")
@@ -452,6 +622,31 @@ foreach ($step in $stepsData) {
     $intervalMs = if ($step.intervalMs) { [int]$step.intervalMs } else { 250 }
 
     switch ($step.action) {
+        "click_at" {
+            if ($null -eq $step.x -or $null -eq $step.y) {
+                Fail "step $index ($label): x and y are required"
+            }
+            [Win32Smoke]::SetCursorPos([int]$step.x, [int]$step.y) | Out-Null
+            Start-Sleep -Milliseconds 50
+            [Win32Smoke]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 60
+            [Win32Smoke]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+            Add-Result $index $label "click_at" "OK" "($($step.x),$($step.y))"
+            Write-Output ("step $index ($label): click at " +
+                "$($step.x),$($step.y)")
+        }
+        "refresh" {
+            [Win32Smoke]::ShowWindow(
+                [IntPtr]$script:MainWindowHandle, 9) | Out-Null
+            [Win32Smoke]::SetForegroundWindow(
+                [IntPtr]$script:MainWindowHandle) | Out-Null
+            [Win32Smoke]::RedrawWindow(
+                [IntPtr]$script:MainWindowHandle,
+                [IntPtr]::Zero, [IntPtr]::Zero, 0x0181) | Out-Null
+            Start-Sleep -Milliseconds 300
+            Add-Result $index $label "refresh" "OK" "window redrawn"
+            Write-Output ("step $index ($label): window refreshed")
+        }
         "click" {
             $element = $null
             for ($attempt = 0; $attempt -lt $retry -and -not $element; $attempt++) {

@@ -57,6 +57,7 @@ portable part.
 - A Tier 1 change with a risk flag needs a filled `## Review` in `tier1.md` before delivery; `flow_check.py --tier 1 --strict` enforces it.
 - A new session starts with `.claude/ai/flow_check.py --status`, then the ledger's open items.
 - For native desktop clients, start from `templates/ui-smoke/`; keep any generated smoke script and test cases under `.claude/ai/tests/`.
+- GUI tests must match driver and target integrity: use `preflight.py` `elevation_match`, and `uia_smoke.ps1 -Elevate` for an elevated target. `ELEVATION_MISMATCH` is `BLOCKED(environment)`, not a product failure; if `.claude/ai` scripts are missing, initialize the workspace instead of hand-rolling a driver.
 - Format changed lines only; no whole-repository reformatting.
 
 ## Review

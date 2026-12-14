@@ -288,6 +288,225 @@ def _check_elevation(spec: dict, base: Path) -> str:
     return "elevation: %s" % ("admin" if admin else "user")
 
 
+def _integrity_name(rid: int) -> str:
+    return {
+        0x0000: "untrusted",
+        0x1000: "low",
+        0x2000: "medium",
+        0x2100: "medium-plus",
+        0x3000: "high",
+        0x4000: "system",
+    }.get(rid, "0x%x" % rid)
+
+
+def _windows_token_elevation(pid: int | None = None) -> tuple[bool, int]:
+    """Return (elevated, integrity RID) for a process (current on None)."""
+    import ctypes
+    from ctypes import wintypes
+
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    TOKEN_QUERY = 0x8
+    TOKEN_ELEVATION = 20
+    TOKEN_INTEGRITY_LEVEL = 25
+
+    class TokenElevation(ctypes.Structure):
+        _fields_ = [("TokenIsElevated", wintypes.DWORD)]
+
+    class SidAndAttributes(ctypes.Structure):
+        _fields_ = [("Sid", ctypes.c_void_p), ("Attributes", wintypes.DWORD)]
+
+    class TokenMandatoryLabel(ctypes.Structure):
+        _fields_ = [("Label", SidAndAttributes)]
+
+    kernel32 = ctypes.windll.kernel32
+    advapi32 = ctypes.windll.advapi32
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [
+        wintypes.DWORD,
+        wintypes.BOOL,
+        wintypes.DWORD,
+    ]
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    advapi32.OpenProcessToken.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    advapi32.OpenProcessToken.restype = wintypes.BOOL
+    advapi32.GetTokenInformation.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.GetTokenInformation.restype = wintypes.BOOL
+    advapi32.GetSidSubAuthorityCount.argtypes = [ctypes.c_void_p]
+    advapi32.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
+    advapi32.GetSidSubAuthority.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+    advapi32.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
+
+    if pid is None:
+        process = kernel32.GetCurrentProcess()
+        close_process = False
+    else:
+        process = kernel32.OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION, False, pid
+        )
+        close_process = True
+        if not process:
+            raise AssertionError(
+                "cannot open process %d (error %d); run the UI driver at "
+                "the same or higher integrity"
+                % (pid, ctypes.get_last_error())
+            )
+
+    token = wintypes.HANDLE()
+    if not advapi32.OpenProcessToken(
+        process, TOKEN_QUERY, ctypes.byref(token)
+    ):
+        if close_process:
+            kernel32.CloseHandle(process)
+        raise AssertionError(
+            "cannot query the token of process %s (error %d); run the UI "
+            "driver at the same or higher integrity"
+            % ("current" if pid is None else str(pid), ctypes.get_last_error())
+        )
+
+    try:
+        elevation = TokenElevation()
+        size = wintypes.DWORD()
+        if not advapi32.GetTokenInformation(
+            token,
+            TOKEN_ELEVATION,
+            ctypes.byref(elevation),
+            ctypes.sizeof(elevation),
+            ctypes.byref(size),
+        ):
+            raise AssertionError("cannot query TokenElevation")
+
+        size = wintypes.DWORD()
+        advapi32.GetTokenInformation(
+            token, TOKEN_INTEGRITY_LEVEL, None, 0, ctypes.byref(size)
+        )
+        buffer = ctypes.create_string_buffer(size.value)
+        if not advapi32.GetTokenInformation(
+            token,
+            TOKEN_INTEGRITY_LEVEL,
+            buffer,
+            size.value,
+            ctypes.byref(size),
+        ):
+            raise AssertionError("cannot query TokenIntegrityLevel")
+
+        label = ctypes.cast(
+            buffer, ctypes.POINTER(TokenMandatoryLabel)
+        ).contents
+        count = advapi32.GetSidSubAuthorityCount(label.Label.Sid)
+        rid = advapi32.GetSidSubAuthority(
+            label.Label.Sid, int(count.contents.value) - 1
+        ).contents.value
+        return bool(elevation.TokenIsElevated), int(rid)
+    finally:
+        kernel32.CloseHandle(token)
+        if close_process:
+            kernel32.CloseHandle(process)
+
+
+def _find_windows_pid(name: str) -> int | None:
+    import ctypes
+    from ctypes import wintypes
+
+    TH32CS_SNAPPROCESS = 0x2
+
+    class ProcessEntry32W(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_size_t),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", ctypes.c_long),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", wintypes.WCHAR * 260),
+        ]
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.CreateToolhelp32Snapshot.argtypes = [
+        wintypes.DWORD,
+        wintypes.DWORD,
+    ]
+    kernel32.Process32FirstW.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(ProcessEntry32W),
+    ]
+    kernel32.Process32FirstW.restype = wintypes.BOOL
+    kernel32.Process32NextW.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(ProcessEntry32W),
+    ]
+    kernel32.Process32NextW.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    basename = os.path.basename(name).lower()
+    targets = {basename}
+    if not basename.endswith(".exe"):
+        targets.add(basename + ".exe")
+
+    snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+    if snapshot == ctypes.c_void_p(-1).value:
+        raise AssertionError("cannot enumerate processes")
+    entry = ProcessEntry32W()
+    entry.dwSize = ctypes.sizeof(entry)
+    try:
+        present = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while present:
+            if entry.szExeFile.lower() in targets:
+                return int(entry.th32ProcessID)
+            present = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        kernel32.CloseHandle(snapshot)
+    return None
+
+
+def _check_elevation_match(spec: dict, base: Path) -> str:
+    """Fail when the driver cannot drive the target through UIPI."""
+    if os.name != "nt":
+        raise AssertionError("elevation_match requires Windows")
+    pid = spec.get("pid")
+    if pid is not None:
+        pid = int(pid)
+    else:
+        process = str(spec.get("process", "")).strip()
+        if not process:
+            raise AssertionError(
+                "elevation_match requires 'process' or 'pid'"
+            )
+        pid = _find_windows_pid(process)
+        if pid is None:
+            raise AssertionError("process not found: %s" % process)
+
+    driver_elevated, driver_rid = _windows_token_elevation()
+    target_elevated, target_rid = _windows_token_elevation(pid)
+    driver = "%s(0x%x)" % (_integrity_name(driver_rid), driver_rid)
+    target = "%s(0x%x)" % (_integrity_name(target_rid), target_rid)
+    if driver_rid < target_rid or (target_elevated and not driver_elevated):
+        raise AssertionError(
+            "elevation mismatch (UIPI): driver=%s target=%s pid=%d; run the "
+            "UI driver at the same or higher integrity (uia_smoke.ps1 "
+            "-Elevate, one UAC prompt)" % (driver, target, pid)
+        )
+    return "elevation compatible: driver=%s target=%s pid=%d" % (
+        driver,
+        target,
+        pid,
+    )
+
+
 CHECKERS = {
     "file_exists": _check_file_exists,
     "dir_exists": _check_dir_exists,
@@ -303,6 +522,7 @@ CHECKERS = {
     "command": _check_command,
     "env": _check_env,
     "elevation": _check_elevation,
+    "elevation_match": _check_elevation_match,
 }
 
 

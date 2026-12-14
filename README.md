@@ -130,9 +130,9 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 | `scripts/project_profile.py` | 按 `CMakeLists.txt`/`*.pro`/`*.sln` 自动生成 `workflow.env` 与 `preflight.json` 起点 |
 | `scripts/verify.sh` | 配置驱动的构建/测试运行器，支持 `TEST_EXES`/`TEST_CMDS`，输出 Markdown + JSON 证据与退出码（0 PASS / 1 FAIL / 2 配置错误 / 3 SKIP） |
 | `scripts/doctor.py` | 检查工作区脚本、配置、git exclude、日志目录/数量、版本与可选工具（clang-format/PowerShell/shellcheck/claude）；`--prune-logs <days>` 清理旧日志 |
-| `scripts/preflight.py` | 测试环境预检：文件/磁盘/写权限/SQLite 写探针/构建新鲜度/进程/端口/命令/环境变量/提权级别 |
+| `scripts/preflight.py` | 测试环境预检：文件/磁盘/写权限/SQLite 写探针/构建新鲜度/进程/端口/命令/环境变量/提权级别；`elevation_match` 比较驱动与目标进程的完整性级别 |
 | `scripts/e2e_report.py` | 合并用例结果与证据为 `report.md`/`report.json`，区分产品失败、预期跳过与环境阻塞；全 skip 默认 `SKIP`，不冒充 PASS |
-| `scripts/uia_to_cases.py` | 把 `uia_smoke.ps1 -Report` 的 step JSON 转成 `cases.json`；整体 FAIL 但无失败步骤时补合成失败 |
+| `scripts/uia_to_cases.py` | 把 `uia_smoke.ps1 -Report` 的 step JSON 转成 `cases.json`；整体 FAIL/BLOCKED 但没有对应步骤时补合成用例 |
 | `scripts/db_snapshot.py` | SQLite 快照与 diff（行数、摘要、可选全行增删） |
 | `scripts/package_verify.py` | 文件包的 SHA-256 清单生成与校验 |
 | `scripts/flow_check.py` | 交付门禁：校验 `baseline.md`/`plan.md`/`ledger.md` 或 `tier1.md`；`--status` 给下一步，`--check-git` 校验 commit，`--check-review` 校验 reviewer transcript |
@@ -296,8 +296,8 @@ claude plugin eval . --case test-flow --runs 1 --max-cost-usd 2 --no-publish --t
 发布版本：
 
 ```bash
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.6.0
+git push origin v0.6.0
 ```
 
 ## 安全与脱敏
@@ -313,7 +313,7 @@ git push origin v0.5.0
 - 脚本需要 bash 与 Python 3.10+。
 - `format_changed.py` 需要 clang-format；可通过 `CLANG_FORMAT` 指定路径。
 - `session_metrics.py` 默认读取 `~/.claude/projects/<project-slug>` 下的会话转录，并合并 `<session>/subagents/agent-*.jsonl` 子代理开销。
-- `templates/ui-smoke/uia_smoke.ps1` 需要 Windows PowerShell 5.1+ 与可访问的桌面会话。
+- `templates/ui-smoke/uia_smoke.ps1` 需要 Windows PowerShell 5.1+ 与可访问的桌面会话；目标提权时用 `-Elevate`，启动自检驱动/目标完整性级别，不兼容按 `BLOCKED(env)` 处理。
 
 ## License
 

@@ -58,6 +58,8 @@ ai-risk-review (终审时检查测试覆盖与执行安全)
 
 ## 4. 环境预检
 
+先确认工作区与插件版本一致：`python .claude/ai/doctor.py`。`.claude/ai/VERSION` 缺失或落后时，先运行 `init_workspace.sh <repo> --check`，按提示 `--force` 初始化；不要因为前置脚本缺失就手写 UIA 驱动。
+
 `preflight.py` 读取 JSON 配置（插件源仓库为 `scripts/`，项目工作区为 `.claude/ai/`），支持：
 
 - `file_exists` / `dir_exists` / `files_exist`
@@ -70,6 +72,7 @@ ai-risk-review (终审时检查测试覆盖与执行安全)
 - `command`（退出码 + 输出正则）
 - `env`
 - `elevation`（管理员/普通用户）
+- `elevation_match`（驱动与目标进程的完整性级别比较；UIPI 不兼容时失败；同名多进程用 `pid` 指定）
 
 退出码：`0 PASS`、`1 FAIL`、`2 config/usage`、`3 SKIP`（没有配置检查，或只有 optional 检查）。预检结果写 `--json-out`，作为报告证据。
 
@@ -79,9 +82,15 @@ ai-risk-review (终审时检查测试覆盖与执行安全)
 
 ### 权限与 UIPI（Windows GUI）
 
-- 提权应用不能被普通权限的 UIA 驱动操作（UIPI）。驱动与被测应用必须同级。
+- 提权应用不能被普通权限的 UIA 驱动读取或操作（UIPI）。启动驱动前用
+  `elevation_match` 比较驱动与目标进程的 token/完整性级别；驱动低于目标时
+  `BLOCKED(environment)`，不是产品失败。
 - 能不提权就不提权：先修数据目录 ACL 或改用可写的沙箱副本。
-- 必须提权时，一次性启动提权驱动，避免每步一次 UAC；记录提权次数作为度量。
+- 必须提权时用 `uia_smoke.ps1 -Elevate`：父进程请求一次 UAC，提权子进程执行完整
+  steps 文件；UAC 被取消也是 BLOCKED，不要用“重试点击”掩盖。
+- 目标已运行时 `preflight.py` 的 `elevation_match` 才能直接比较；未启动时由驱动
+  在启动阶段自检 `ELEVATION_MISMATCH`。
+- 记录提权次数作为度量：`-Report` 的 `environment.elevationCount`。
 
 ## 5. 沙箱与数据隔离
 
@@ -109,25 +118,29 @@ ai-risk-review (终审时检查测试覆盖与执行安全)
 
 从 `templates/ui-smoke/` 起步。驱动支持：
 
-- `set` / `click` / `find` / `assert` / `wait` / `screenshot` / `dump`
+- `set` / `click` / `click_at` / `refresh` / `find` / `assert` / `wait` / `screenshot` / `dump`
 - `wait_for`（元素/文本/可见/启用，带超时与间隔）
 - `assert_text`（子串/正则）
 - `expect_dialog` / `dismiss_dialog`（模态框是预期结果，不是异常）
 - `toggle` / `get_state`
 - `process_alive` / `crash_check`
 - `keys`（键盘/剪贴板兜底）
-- `-Report` 输出每步 JSON，`-FailureScreenshot` 失败截图
+- `-Elevate`（目标提权时一次性 UAC；启动自检 `ELEVATION_MISMATCH`）
+- `-Report` 输出每步 JSON，`-FailureScreenshot` 失败/阻塞截图
 
 Qt/UIA 注意事项：
 
 - `AutomationId` 通常是对象名路径，按后缀匹配最稳；
 - 只读输入框没有 `ValuePattern.SetValue`，改用文件选择对话框或键盘；
-- 复选框/单选框用 Toggle/Selection 模式，不要假设有 `is_checked`；
+- 复选框/单选框用 Toggle/Selection 模式，不要假设有 `is_checked`；三态 checkbox（例如过滤态全选）会循环 PartiallyChecked，`toggle` 带 `state` 会读到目标值，仍需同时断言计数文本；
+- QTableWidget 单元格在部分 Qt 版本不暴露为 UIA 子节点；用搜索过滤 + 全选，或 `click_at` 配合表矩形，断言 summary/DB 而不是单元格文本；
+- 程序化切页后可能保持旧帧（UIA 树已更新）；截图或依赖重绘的断言前先 `refresh`；
+- 原生文件夹选择框是同进程的 `#32770`：路径框常见 `AutomationId=1152`、确认按钮 `1`；本地化未知时用 `keys`/`click_at`；
 - 隐藏控件不在 UIA 树里，只断言可见状态；
 - 模态框会阻塞父窗口，先处理弹窗；
 - 崩溃后窗口句柄失效，轮询前先检查进程/窗口存活。
 
-冒烟完成后用 `uia_to_cases.py` 把 `-Report` 的 step JSON 转成 `cases.json`：`OK → pass`、`SKIP → skip(expected)`、`FAIL → fail(product)`；报告整体 FAIL 但没有失败步骤时会补一条合成失败，避免失败运行被转成通过。
+冒烟完成后用 `uia_to_cases.py` 把 `-Report` 的 step JSON 转成 `cases.json`：`OK → pass`、`SKIP → skip(expected)`、`FAIL → fail(product)`、`BLOCKED → blocked(environment)`；报告整体 FAIL/BLOCKED 但没有对应步骤时会补一条合成用例，避免失败/阻塞运行被转成通过。
 
 ## 8. 报告与退出码
 
