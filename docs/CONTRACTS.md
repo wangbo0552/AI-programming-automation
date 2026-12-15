@@ -72,6 +72,8 @@ test depth.
 | `blocked` | `environment` | permission/model/GPU/dependency/session issue |
 
 When `classification` is omitted, `e2e_report.py` derives it from `status`.
+`e2e_report.py --results-jsonl` reads one JSON case object per line; `--exclude`
+accepts repeatable globs that omit evidence paths from the report index.
 A crash is `fail(product)` unless the test is specifically about crash
 recovery. A report with zero `pass` cases is `SKIP`, not `PASS`; use
 `--allow-all-skip` only with a named acceptor.
@@ -145,14 +147,21 @@ Required sections:
   `Log path`.
 - `## Risk flags`: `data`, `concurrency`, `contract`, `security` each
   `yes`/`no`, plus `Notes`.
+- `## Behavior changes`: recommended; user-visible contract/error-timing changes
+  and compatibility impact.
+- `## Test evidence`: recommended; report path and real-data coverage/scale gap.
 - `## Review`: required when any risk flag is `yes`; `Reviewer / model`,
   `Findings`, `Result`.
+- `## Review delta`: required when the review result is `fixed` or code changes
+  after review; record `Changes after review`.
 - `## Risk / rollback`: recommended.
 - `## Commit`: commit hash or suggested message.
 
 Missing `## Risk flags` on a legacy file is a warning; `--strict` turns
 warnings into failures. A `yes` flag without a filled `## Review` is a warning,
-and a failure under `--strict`.
+and a failure under `--strict`. A `fixed` review result without a filled
+`## Review delta` is also a warning (failure under `--strict`). `flow_check.py`
+reports whitespace errors from `git diff --check` as a failure.
 
 ## 5. Machine-readable outputs
 
@@ -165,6 +174,8 @@ and a failure under `--strict`.
 | `doctor.py` | `--json-out`: `{status, checks[]}` |
 
 JSON is UTF-8; readers accept an optional BOM (PowerShell 5.1 output).
+`preflight.py` resolves relative paths against the containing git repository
+root, falling back to the configuration directory outside git.
 
 ## 6. Skill boundaries
 

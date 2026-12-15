@@ -53,6 +53,21 @@ def _run(command: list[str], cwd: Path | None = None) -> subprocess.CompletedPro
         return None
 
 
+def _find_clang_format() -> str | None:
+    env = os.environ.get("CLANG_FORMAT")
+    if env and Path(env).is_file():
+        return env
+    candidates = [
+        r"C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/Llvm/x64/bin/clang-format.exe",
+        r"C:/Program Files/Microsoft Visual Studio/2022/Professional/VC/Tools/Llvm/x64/bin/clang-format.exe",
+        r"C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/x64/bin/clang-format.exe",
+    ]
+    for path in candidates:
+        if Path(path).is_file():
+            return path
+    return shutil.which("clang-format")
+
+
 def _repo_root() -> Path:
     result = _run(["git", "rev-parse", "--show-toplevel"])
     if result is not None and result.returncode == 0 and result.stdout.strip():
@@ -178,11 +193,9 @@ class Doctor:
             self.ok("git-exclude", "%s contains %s" % (exclude, EXCLUDE_ENTRY))
 
     def check_tools(self) -> None:
-        clang = os.environ.get("CLANG_FORMAT")
-        if clang and Path(clang).is_file():
+        clang = _find_clang_format()
+        if clang:
             self.ok("tool.clang-format", clang)
-        elif shutil.which("clang-format"):
-            self.ok("tool.clang-format", shutil.which("clang-format"))
         else:
             self.warn("tool.clang-format", "clang-format not found; format_changed.py will fail")
         for name in ("powershell", "pwsh"):

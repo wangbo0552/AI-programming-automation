@@ -2,7 +2,9 @@
 """Environment preflight checks for the ai-test-flow skill.
 
 The checks are generic and configured in JSON. Relative paths resolve against
-the configuration file's directory so a workspace can be moved as a whole.
+the containing git repository root (falling back to the configuration file's
+directory outside git), so a configuration under .claude/ai/ can use normal
+project-relative paths.
 
 Exit codes follow verify.sh: 0 PASS, 1 FAIL, 2 config/usage, 3 SKIP.
 """
@@ -37,6 +39,22 @@ def _within(path: Path, base: Path) -> Path:
     if path.is_absolute():
         return path
     return (base / path).resolve()
+
+
+def _resolve_base(config_path: Path) -> Path:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(config_path.parent), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return Path(result.stdout.strip()).resolve()
+    except OSError:
+        pass
+    return config_path.parent
 
 
 def _check_file_exists(spec: dict, base: Path) -> str:
@@ -605,8 +623,9 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_USAGE
 
     started = time.time()
+    base = _resolve_base(config_path)
     try:
-        results = run_checks(checks, config_path.parent)
+        results = run_checks(checks, base)
     except ConfigError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_USAGE

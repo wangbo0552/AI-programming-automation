@@ -12,6 +12,7 @@ portable part.
 - Method skills: `ai-brainstorm` (unresolved product decisions), `ai-tdd` (behavior changes), `ai-debug` (failure diagnosis), `ai-subagent-dev` (independent multi-task execution). Workflow skills own phases, artifacts and delivery gates; method skills own techniques and technique-level discipline and return results.
 - On first use in a repository, initialize the workspace: `bash <plugin-root>/scripts/init_workspace.sh . --with-skeletons --profile auto` (the flags are optional; `--with-skeletons` adds `baseline.md`, `plan.md`, `ledger.md` and `tier1.md`, `--profile` generates C++/Qt build/test commands).
 - If the project forbids automatic builds, ask once in Phase 0 for build authorization covering both the baseline and delivery.
+- When the user asks for a plan/assessment ("先给方案", "评估", "是否可行") and code may change, decide the Tier and record it in `tier1.md` or `plan.md` before editing source; assessment phases are read-only.
 
 ## Skill boundaries
 
@@ -41,6 +42,8 @@ portable part.
 - Freeze the behavior contract: public API, directory layout, error codes, deletion semantics, message language.
 - Write the module boundary whitelist: existing modules allowed to change + new files. Anything outside needs a recorded reason.
 - Probe real data or real configuration read-only before design sign-off.
+- Data-migration and path-safety changes must probe real data covering in-place-modified files/packages, missing files/directories, nested junctions/symlinks and manifest/digest changes before delivery.
+- Profile fixture scale (packages/records/files/bytes) against the claimed scenario and record any gap in the test plan and report.
 - When the same configuration exists in several files, confirm which one the runtime actually reads before trusting it.
 - Use `ai-brainstorm` when product decisions are unresolved; skip it when the user says to follow the workflow directly and record assumptions instead.
 
@@ -66,13 +69,15 @@ portable part.
 - An unconfigured workspace reports `SKIP` (exit 3), not `PASS`; use `--allow-empty` only for an intentional no-op run.
 - `verify.sh` writes `.claude/ai/logs/summary-*.md` and `summary-*.json`; quote both as evidence.
 - Run the full build and tests before delivery; add a UI smoke check when the change touches rendering.
-- For behavior, data-migration or permission tests, use `ai-test-flow` and `.claude/ai/e2e_report.py`; convert `uia_smoke.ps1 -Report` output with `uia_to_cases.py`. A crash is a product failure unless the test is about crash recovery.
+- For behavior, data-migration or permission tests, use `ai-test-flow` and `.claude/ai/e2e_report.py` (`--results-jsonl` and `--exclude` supported); convert `uia_smoke.ps1 -Report` output with `uia_to_cases.py`. A crash is a product failure unless the test is about crash recovery.
+- On `fail(product)`, fix through `ai-debug` and rerun the same case; keep first-failure and rerun-pass evidence. Record `operation_ms` and `ui_visible_ms` separately when timing matters.
 - An all-skip E2E report is `SKIP`, not `PASS`; use `--allow-all-skip` only with a named acceptor.
 - Before Tier 2 delivery, run `.claude/ai/flow_check.py --phase delivery`; add `--check-git --check-review` to verify commits and the reviewer transcript. Tier 1 uses `--tier 1`. A `FAIL` blocks delivery.
-- A Tier 1 change with a risk flag needs a filled `## Review` in `tier1.md` before delivery; `flow_check.py --tier 1 --strict` enforces it.
+- A Tier 1 change with a risk flag needs a filled `## Review` in `tier1.md` before delivery; `flow_check.py --tier 1 --strict` enforces it. Code changed after review needs `## Review delta` / a delta re-review; `flow_check.py` also runs `git diff --check` and blocks on whitespace errors.
 - A new session starts with `.claude/ai/flow_check.py --status`, then the ledger's open items.
 - For native desktop clients, start from `templates/ui-smoke/`; keep any generated smoke script and test cases under `.claude/ai/tests/`.
 - GUI tests must match driver and target integrity: use `preflight.py` `elevation_match`, and `uia_smoke.ps1 -Elevate` for an elevated target. `ELEVATION_MISMATCH` is `BLOCKED(environment)`, not a product failure; if `.claude/ai` scripts are missing, initialize the workspace instead of hand-rolling a driver.
+- GUI login credentials must come from the user or an approved local test configuration; never extract them from the application database or write them into plans/reports/logs. Keep project-specific UI adapters in the project test directory.
 - Format changed lines only; no whole-repository reformatting.
 
 ## Review

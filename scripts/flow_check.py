@@ -1036,6 +1036,18 @@ class Checker:
                                 "tier1.review.%s" % _slug(key),
                                 "missing or unfilled: %s" % key,
                             )
+                    result_value = _clean(review_fields.get("result", "")).lower()
+                    if "fixed" in result_value:
+                        delta = _section(text, "Review delta")
+                        delta_fields = (
+                            _bullet_fields(delta) if delta is not None else {}
+                        )
+                        if _unfilled(delta_fields.get("changes after review", "")):
+                            self.warn(
+                                "tier1.review_delta",
+                                "review result is fixed; record post-review changes "
+                                "in ## Review delta (or state none)",
+                            )
         self.summary["tier1"]["risk"] = risk_value
 
         commit = _section(text, "Commit")
@@ -1046,6 +1058,28 @@ class Checker:
         elif self.check_git:
             self._check_commit("tier1.commit", commit_value, "commit")
         self.summary["tier1"]["commit"] = _display(commit_value)
+
+    def check_workspace_diff(self) -> None:
+        probe = self._git("rev-parse", "--is-inside-work-tree")
+        if probe is None or probe.returncode != 0:
+            return
+        result = self._git("diff", "HEAD", "--check")
+        if result is not None and result.returncode != 0:
+            stderr = (result.stderr or "").lower()
+            if "ambiguous argument 'head'" in stderr or "unknown revision" in stderr:
+                result = self._git("diff", "--check")
+        if result is None:
+            return
+        if result.returncode == 0:
+            self.ok("git.diff-check", "git diff --check clean")
+            return
+        lines = [
+            line.strip()
+            for line in (result.stdout + "\n" + result.stderr).splitlines()
+            if line.strip()
+        ]
+        detail = lines[0] if lines else "whitespace error"
+        self.fail("git.diff-check", "git diff --check failed: %s" % detail)
 
     def print_status(self) -> None:
         status = self.result()
@@ -1208,6 +1242,7 @@ def main(argv: list[str] | None = None) -> int:
         checker.check_plan()
         if args.phase == "delivery":
             checker.check_ledger()
+    checker.check_workspace_diff()
 
     if args.status:
         checker.print_status()

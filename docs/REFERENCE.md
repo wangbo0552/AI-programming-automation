@@ -12,7 +12,7 @@ Command-line and output reference. Shared constants and artifact fields are in
 | `verify.sh [mode]` | modes `full|quick|run|lib|gui`; `--allow-empty`, `--json-out` | 0 PASS / 1 FAIL / 2 config / 3 SKIP |
 | `doctor.py` | `--root`, `--dir`, `--strict`, `--prune-logs <days>`, `--json-out` | 0/1/2 |
 | `preflight.py` | `--config`, `--json-out`, `--only` | 0/1/2/3 |
-| `e2e_report.py` | `--results`, `--out-dir`, `--evidence-dir`, `--title`, `--allow-empty`, `--allow-all-skip` | 0/1/2/3 |
+| `e2e_report.py` | `--results` or `--results-jsonl`, `--out-dir`, `--evidence-dir`, `--exclude`, `--title`, `--allow-empty`, `--allow-all-skip` | 0/1/2/3 |
 | `uia_to_cases.py` | `--report`, `--out`, `--title`, `--evidence` | 0/2 |
 | `db_snapshot.py snapshot` | `--db`, `--out`, `--tables`, `--full` | 0/2 |
 | `db_snapshot.py diff` | `--before`, `--after`, `--out` | 0 same / 1 different / 2 usage |
@@ -46,6 +46,11 @@ Command-line and output reference. Shared constants and artifact fields are in
 All readers accept UTF-8 with or without a BOM, matching PowerShell 5.1
 output on Windows.
 
+`preflight.py` resolves relative paths against the containing git repository
+root, falling back to the configuration file directory outside git.
+`e2e_report.py --results-jsonl` accepts one case object per line; `--exclude`
+(repeatable glob) omits matching evidence paths from the report index.
+
 ## Artifacts
 
 - `baseline.md`: repository state, baseline verification, behavior contract,
@@ -54,9 +59,12 @@ output on Windows.
   acceptance; frontmatter `tier: 2`.
 - `ledger.md`: task/commit/evidence table, review provenance (including the
   reviewer transcript), findings, deviations, metrics, open items.
-- `tier1.md`: Tier 1 change, targeted verification, risk flags, focused review
-  (when flagged), risk/rollback, commit.
+- `tier1.md`: Tier 1 change, targeted verification, risk flags, behavior
+  changes, test evidence, focused review (when flagged), review delta,
+  risk/rollback, commit.
 
 Use `flow_check.py --status` to see the current state and the next action.
-For Tier 1, `--strict` treats a missing `## Risk flags` or an unfilled
-`## Review` for a flagged change as a failure.
+For Tier 1, `--strict` treats a missing `## Risk flags`, an unfilled
+`## Review` for a flagged change, or a missing `## Review delta` when the
+review result is `fixed` as a failure. `flow_check.py` also runs
+`git diff --check` and reports whitespace errors as a failure.

@@ -11,6 +11,7 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；Wind
 - 单会话、可逆的小改动可以是 Tier 1，跨模块的纯新增接线也可以；不要因为“是新功能”就跳过判级。
 - 产品决策不明确时调用 `ai-brainstorm` 澄清并采用其决策记录；能用代码或文档回答的不要问，brainstorm 不能替代本流程的基线与门禁。
 - 用户明确说“用 ai-feature-flow / 按工作流做”时，跳过 brainstorm，直接判定 Tier 并进入对应阶段。
+- 用户说“先给方案 / 评估 / 是否可行”且后续可能改代码时，也必须先判定 Tier 并把 Tier 决策写入 `tier1.md` 或 `plan.md`；方案阶段只读调研，未完成判级前不得编辑源码。
 
 ## 先分级
 
@@ -35,6 +36,7 @@ description: 用分级、门禁和账本编排一次非平凡软件变更；Wind
 - `>4 个任务` 是“可能跨会话”的预警，不是硬阈值；硬阈值是“一个会话做不完”。`commit-sized 任务` 指一个可独立验证的行为变化，通常 ≤150 行有效改动。
 - “删除/恢复/锁/事务”按语义判断：删除/覆盖用户数据、崩溃恢复/回滚、锁的持有范围或顺序、事务边界 → 风险标记；删除死代码或临时文件不算。
 - Tier 1（风险标记）不是第四级，仍是 Tier 1，只是多一次聚焦评审。
+- 数据迁移或路径安全类改动交付前必须跑一次最小真实数据探针：覆盖就地修改过的包/文件（manifest 元数据与磁盘实际不一致）、缺目录与缺单文件、嵌套 junction/symlink、manifest/摘要改动；发现问题走 `ai-debug` / `ai-test-flow` 回环。
 
 ## 任务级风险标记
 
@@ -110,6 +112,7 @@ Tier 1 的风险评审和 Tier 2 的 Phase 2 使用同一套标记：
 - 调用 `ai-risk-review`：输入是整分支 diff + 新增文件清单 + `baseline.md` + `plan.md`；按该技能的评审范围、预算与严重度门禁执行。
 - 移植/克隆先做机械 fidelity diff，再做风险评审；两类问题不要混在一起。
 - 先验证发现再修；接受的风险写入账本并注明接受人。
+- 评审后如再修改代码（含评审修复或真实数据发现），在 `tier1.md` 的 `## Review delta` 或账本记录变更与增量复核结论；带风险标记的改动需重跑聚焦评审。
 - 评审 brief 使用 `templates/review-brief.md`，评审来源写入 `ledger.md`（含 reviewer transcript）。
 
 ### Phase 4 基线审计
@@ -123,6 +126,7 @@ Tier 1 的风险评审和 Tier 2 的 Phase 2 使用同一套标记：
 - 调用 `ai-verify`：全量构建/测试、UI 冒烟与证据门禁；没有输出不得声称通过。
 - 行为、数据迁移、分析流水线或权限测试走 `ai-test-flow`；E2E 证据由它产出，用 `scripts/e2e_report.py` 汇总。
 - 只格式化改动行，确认没有范围外文件被修改；回填手工验收。
+- 交付前运行 `flow_check.py` 时会附加 `git diff --check`，空白/冲突标记错误阻断交付。
 - 交付前运行 `.claude/ai/flow_check.py --phase delivery`；需要更强证据时加 `--check-git --check-review`（校验账本 commit，并校验 reviewer transcript 与账本评审者模型一致）；`RESULT: FAIL` 时不得交付。
 - Tier 1 交付前运行 `.claude/ai/flow_check.py --tier 1`。
 - 提交建议按模块分组，提交前给用户预审。

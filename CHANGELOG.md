@@ -2,6 +2,44 @@
 
 All notable changes to this project are documented here.
 
+## 0.10.0 - 2026-12-15
+
+### Added
+
+- `preflight.py`: relative paths resolve against the containing git repository
+  root (config directory fallback outside git), so `.claude/ai/preflight.json`
+  can use normal project-relative paths.
+- `e2e_report.py`: `--results-jsonl` consumes one case object per line;
+  repeatable `--exclude GLOB` omits private/backup evidence from the index.
+- `tier1.md`: `## Behavior changes`, `## Test evidence` and `## Review delta`
+  sections for user-visible changes, real-data coverage and post-review edits.
+- `flow_check.py`: `git diff --check` whitespace gate; warns when a `fixed`
+  review result has no filled `## Review delta`.
+- `ai-feature-flow`: plan-first tiering for "plan/assessment" requests, a
+  minimum real-data probe checklist for data/path-safety changes, and
+  post-review delta rules.
+- `ai-test-flow`: fixture data profile/scale-gap recording, defect loop
+  (`fail(product)` -> `ai-debug` -> rerun same case with both evidence sets),
+  GUI credential sourcing and project adapter rules, and `operation_ms` vs
+  `ui_visible_ms` timing evidence.
+- Templates/docs (`templates/e2e/test-plan.md`, data-migration playbook,
+  `docs/TESTING.md`, `docs/REFERENCE.md`, `docs/CONTRACTS.md`,
+  `docs/METHODOLOGY.md`, `templates/CLAUDE.snippet.md`) document the new rules.
+
+### Changed
+
+- `doctor.py` uses the same clang-format discovery order as
+  `format_changed.py` (env, Visual Studio 2022, PATH), removing false warnings.
+- Version 0.10.0.
+
+### Tests
+
+- `PreflightTest` covers git-root relative path resolution.
+- `E2EReportTest` covers JSONL input and evidence `--exclude` globs.
+- `FlowCheckTest` covers the `git diff --check` gate and `## Review delta`
+  warning for fixed reviews.
+- `DoctorTest` covers `CLANG_FORMAT` detection.
+
 ## 0.9.0 - 2026-12-14
 
 ### Changed
