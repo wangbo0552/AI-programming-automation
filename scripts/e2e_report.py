@@ -2,6 +2,7 @@
 """Merge E2E case results and evidence into a Markdown/JSON report.
 
 Results format (JSON): either a list of cases or {"title": ..., "cases": [...]}.
+JSON Lines input (--results-jsonl) accepts one case object per line.
 Each case: id, status (pass|fail|skip|blocked), optional layer, expected,
 actual, classification (product|environment|expected), evidence, notes.
 When classification is omitted it is derived from the status: blocked ->
@@ -15,6 +16,7 @@ skipped is not a pass unless --allow-all-skip is given.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import sys
 import time
@@ -79,19 +81,37 @@ def _cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
-def _evidence_index(directory: Path) -> list[dict]:
+def _evidence_index(directory: Path, excludes: list[str] | None = None) -> list[dict]:
     if not directory.is_dir():
         return []
+    patterns = list(excludes or [])
     items = []
     for path in sorted(directory.rglob("*")):
-        if path.is_file():
-            items.append(
-                {
-                    "path": path.relative_to(directory).as_posix(),
-                    "size": path.stat().st_size,
-                }
-            )
+        if not path.is_file():
+            continue
+        relative = path.relative_to(directory).as_posix()
+        if any(fnmatch.fnmatch(relative, pattern) for pattern in patterns):
+            continue
+        items.append({"path": relative, "size": path.stat().st_size})
     return items
+
+
+def _load_results_jsonl(path: Path) -> list[dict]:
+    cases = []
+    for line_number, line in enumerate(
+        path.read_text(encoding="utf-8-sig").splitlines(), start=1
+    ):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            item = json.loads(stripped)
+        except ValueError as exc:
+            raise ValueError("line %d: %s" % (line_number, exc))
+        if not isinstance(item, dict):
+            raise ValueError("line %d: case must be an object" % line_number)
+        cases.append(item)
+    return cases
 
 
 def _write_markdown(
@@ -173,9 +193,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Build a Markdown/JSON report from E2E case results."
     )
-    parser.add_argument("--results", required=True, help="results JSON file")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--results", help="results JSON file")
+    source.add_argument(
+        "--results-jsonl",
+        help="results JSON Lines file (one case object per line)",
+    )
     parser.add_argument("--out-dir", required=True, help="report output directory")
     parser.add_argument("--evidence-dir", help="index evidence files under this directory")
+    parser.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        metavar="GLOB",
+        help="omit evidence paths matching this glob (repeatable)",
+    )
     parser.add_argument("--title", help="override the report title")
     parser.add_argument(
         "--allow-empty",
@@ -189,13 +221,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    results_path = Path(args.results)
+    results_path = Path(args.results) if args.results else Path(args.results_jsonl)
     if not results_path.is_file():
         print("missing results: %s" % results_path, file=sys.stderr)
         return EXIT_USAGE
     try:
-        raw = json.loads(results_path.read_text(encoding="utf-8-sig"))
-        inferred_title, raw_cases = _normalize(raw)
+        if args.results_jsonl:
+            inferred_title = "e2e"
+            raw_cases = _load_results_jsonl(results_path)
+        else:
+            raw = json.loads(results_path.read_text(encoding="utf-8-sig"))
+            inferred_title, raw_cases = _normalize(raw)
         cases = [
             _normalize_case(case, index) for index, case in enumerate(raw_cases)
         ]
@@ -241,7 +277,11 @@ def main(argv: list[str] | None = None) -> int:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    evidence = _evidence_index(Path(args.evidence_dir)) if args.evidence_dir else []
+    evidence = (
+        _evidence_index(Path(args.evidence_dir), args.exclude)
+        if args.evidence_dir
+        else []
+    )
     _write_markdown(
         out_dir / "report.md",
         title,

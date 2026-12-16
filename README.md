@@ -80,7 +80,8 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - Tier 1（风险标记）：规模仍属 Tier 1 且可 revert，但触及 `data`/`concurrency`/`contract`/`security` 时，加一次聚焦评审和失败路径测试；
 - Tier 2：不可逆、单会话做不完/一次审不完，或需要整分支终审，走完整流程；
 - 分级看功能，评审看任务；`>4 个任务` 只是跨会话预警，硬阈值是“一个会话做不完”；
-- Tier 2 交付前运行 `flow_check.py --phase delivery`（`--check-git --check-review` 校验 commit，并校验 reviewer transcript 与账本评审者模型一致），Tier 1 用 `--tier 1`；计划、账本、评审来源或手工验收未闭合时阻断交付。
+- Tier 2 交付前运行 `flow_check.py --phase delivery`（`--check-git --check-review` 校验 commit，并校验 reviewer transcript 与账本评审者模型一致），Tier 1 用 `--tier 1`；计划、账本、评审来源或手工验收未闭合时阻断交付；
+- 用户说“先给方案/评估”且后续可能改代码时先判级并落 `tier1.md`/`plan.md` 再动源码；数据/路径安全改动交付前必须有最小真实数据探针；评审后改代码需记录 `## Review delta`；
 
 触发示例：`用 ai-feature-flow 做这个跨模块功能`、`把参考项目的这个功能移植过来`、`实现这个新功能`。
 
@@ -146,7 +147,11 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - 默认沙箱：复制数据库/存储，不直接操作生产数据；
 - 区分 `fail(product)`、`blocked(environment)`、`skip(expected)`；崩溃按产品失败处理；
 - 证据金字塔：清单/哈希 → DB → UI → 事件日志；
-- 桌面 GUI 从 `templates/ui-smoke/` 起步，支持等待、文本断言、预期弹窗、崩溃检测；`uia_to_cases.py` 把 `-Report` 的 step JSON 转成 `cases.json`，接入 `e2e_report.py`。
+- 测试数据画像与规模差距：记录夹具包数/记录数/文件数/字节数并与宣称规模对比；
+- 缺陷回环：`fail(product)` 转入 `ai-debug`/修复后复跑同一用例，保留首轮失败与复跑通过证据；
+- GUI 登录凭据由用户确认或批准的本地测试配置提供，禁止从应用数据库提取；项目专属适配器固定在项目测试目录；
+- 时间证据分开记录 `operation_ms`（库/SDK）与 `ui_visible_ms`（含自动化开销）；
+- 桌面 GUI 从 `templates/ui-smoke/` 起步，支持等待、文本断言、预期弹窗、崩溃检测；`uia_to_cases.py` 把 `-Report` 的 step JSON 转成 `cases.json`，接入 `e2e_report.py`（支持 `--results-jsonl` 与 `--exclude`）。
 
 触发示例：`用 ai-test-flow 测一下导入导出`、`验收这个迁移功能`、`回归一下桌面客户端`。
 
@@ -183,8 +188,8 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 | `scripts/project_profile.py` | 按 `CMakeLists.txt`/`*.pro`/`*.sln` 自动生成 `workflow.env` 与 `preflight.json` 起点 |
 | `scripts/verify.sh` | 配置驱动的构建/测试运行器，支持 `TEST_EXES`/`TEST_CMDS`，输出 Markdown + JSON 证据与退出码（0 PASS / 1 FAIL / 2 配置错误 / 3 SKIP） |
 | `scripts/doctor.py` | 检查工作区脚本、配置、git exclude、日志目录/数量、版本与可选工具（clang-format/PowerShell/shellcheck/claude）；`--prune-logs <days>` 清理旧日志 |
-| `scripts/preflight.py` | 测试环境预检：文件/磁盘/写权限/SQLite 写探针/构建新鲜度/进程/端口/命令/环境变量/提权级别；`elevation_match` 比较驱动与目标进程的完整性级别 |
-| `scripts/e2e_report.py` | 合并用例结果与证据为 `report.md`/`report.json`，区分产品失败、预期跳过与环境阻塞；全 skip 默认 `SKIP`，不冒充 PASS |
+| `scripts/preflight.py` | 测试环境预检：文件/磁盘/写权限/SQLite 写探针/构建新鲜度/进程/端口/命令/环境变量/提权级别；`elevation_match` 比较驱动与目标进程的完整性级别；相对路径按 git 仓库根解析 |
+| `scripts/e2e_report.py` | 合并 JSON/JSONL 用例结果与证据为 `report.md`/`report.json`，区分产品失败、预期跳过与环境阻塞；`--exclude` 排除私有证据；全 skip 默认 `SKIP`，不冒充 PASS |
 | `scripts/uia_to_cases.py` | 把 `uia_smoke.ps1 -Report` 的 step JSON 转成 `cases.json`；整体 FAIL/BLOCKED 但没有对应步骤时补合成用例 |
 | `scripts/db_snapshot.py` | SQLite 快照与 diff（行数、摘要、可选全行增删） |
 | `scripts/package_verify.py` | 文件包的 SHA-256 清单生成与校验 |
@@ -223,7 +228,7 @@ GUI_SMOKE_CMD=""
 | `templates/plan.md` | Phase 1 计划骨架：目标、冻结接口、任务与验收 |
 | `templates/review-brief.md` | 独立评审 brief：输入裁剪、两阶段评审、预算与严重度门禁 |
 | `templates/port-task-brief.md` | 移植/克隆任务 brief：参考清单、复制 + 定向 diff、保真检查表 |
-| `templates/tier1.md` | Tier 1 快车道：变更、定向验证、风险/回滚与 commit |
+| `templates/tier1.md` | Tier 1 快车道：变更、定向验证、风险标记、行为变化、测试证据、评审与增量复核、回滚与 commit |
 | `templates/ledger.md` | 账本骨架：任务、偏差、评审来源（含 reviewer transcript）与发现、Phase 6 指标 |
 | `templates/ui-smoke/` | Windows UIA 冒烟/行为驱动（等待、文本断言、预期弹窗、崩溃检测、失败截图、JSON 报告） |
 | `templates/e2e/` | E2E 测试计划、用例结果格式、预检配置与 run 目录约定 |
@@ -365,8 +370,8 @@ claude plugin eval . --case skill-routing/test-flow --runs 1 --max-cost-usd 2 --
 发布版本：
 
 ```bash
-git tag v0.9.0
-git push origin v0.9.0
+git tag v0.10.0
+git push origin v0.10.0
 ```
 
 ## 安全与脱敏

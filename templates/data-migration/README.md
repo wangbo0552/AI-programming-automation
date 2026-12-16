@@ -34,7 +34,9 @@ Use `templates/e2e/preflight.example.json` and add migration-specific checks:
 - free space covers the package plus a safety margin;
 - no stale app instance holds the database or log file;
 - AI/analysis models and the required GPU capability are present if the test
-  includes post-import analysis.
+  includes post-import analysis;
+- profile the fixtures (package/record/file counts and bytes) and record any gap
+  from the claimed scenario in the plan and report.
 
 ## Sandbox
 
@@ -43,6 +45,8 @@ Use `templates/e2e/preflight.example.json` and add migration-specific checks:
 - In-place tests must record: backup, restore command, risk acceptor, cleanup.
 - Reference-in-place tests must leave the package folder intact; deleting it
   breaks the database references.
+- Fixtures should cover files rewritten in place by analysis, missing files or
+  directories, and nested junctions/symlinks when path safety is in scope.
 
 ## Test matrix
 
@@ -74,6 +78,10 @@ python .claude/ai/db_snapshot.py diff --before evidence/db-before.json --after e
 
 # merge case results
 python .claude/ai/e2e_report.py --results cases.json --out-dir <run> --evidence-dir evidence
+
+# or consume JSONL directly and keep private backups out of the evidence index
+python .claude/ai/e2e_report.py --results-jsonl evidence/results.jsonl --out-dir <run> \
+    --evidence-dir evidence --exclude "private/*"
 ```
 
 ## Expected failure wording

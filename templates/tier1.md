@@ -36,6 +36,16 @@ change is still Tier 1, not Tier 2.
 - security: `no`
 - Notes: `none`
 
+## Behavior changes
+
+- Behavior: `<none | user-visible contract, error timing or error-code change>`
+- Compatibility: `<impact on existing data, packages or old versions>`
+
+## Test evidence
+
+- Report path: `<test-runs/.../report.md, or n/a>`
+- Real-data coverage: `<yes/no + fixture scale vs claimed scenario, or n/a>`
+
 ## Review
 
 Required when any risk flag above is `yes`.
@@ -43,6 +53,12 @@ Required when any risk flag above is `yes`.
 - Reviewer / model: `<name / model>`
 - Findings: `<none | finding + file:line>`
 - Result: `<pass | fixed>`
+
+## Review delta
+
+Required when code changes after the focused review.
+
+- Changes after review: `<none | change + file:line + delta review result>`
 
 ## Risk / rollback
 

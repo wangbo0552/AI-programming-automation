@@ -885,6 +885,29 @@ class PreflightTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1, combined)
             self.assertIn("requires Windows", combined)
 
+    def test_relative_paths_resolve_against_repo_root(self):
+        self.assertEqual(run(["git", "init", "-q"], self.root).returncode, 0)
+        config_dir = self.root / ".claude" / "ai"
+        config_dir.mkdir(parents=True)
+        path = config_dir / "preflight.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "checks": [
+                        {
+                            "id": "ai-dir",
+                            "type": "dir_exists",
+                            "path": ".claude/ai",
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        result = self.run_preflight(path)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RESULT: PASS", result.stdout)
+
     @unittest.skipUnless(os.name == "nt", "Windows process tokens only")
     def test_elevation_match_requires_target(self):
         checks = [{"id": "ui-elevation", "type": "elevation_match"}]
@@ -1066,6 +1089,74 @@ class E2EReportTest(unittest.TestCase):
         result = self.run_report(path, out)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("RESULT: PASS", result.stdout)
+
+    def test_results_jsonl(self):
+        path = self.root / "results.jsonl"
+        path.write_text(
+            json.dumps({"id": "a", "status": "pass"})
+            + "\n\n"
+            + json.dumps({"id": "b", "status": "skip"})
+            + "\n",
+            encoding="utf-8",
+        )
+        out = self.root / "out"
+        result = run(
+            [
+                PYTHON,
+                str(self.script),
+                "--results-jsonl",
+                str(path),
+                "--out-dir",
+                str(out),
+                "--title",
+                "jsonl",
+            ],
+            self.root,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads((out / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["title"], "jsonl")
+        self.assertEqual(data["totals"]["total"], 2)
+        self.assertEqual(data["totals"]["pass"], 1)
+
+    def test_results_jsonl_invalid_line_exits_2(self):
+        path = self.root / "bad.jsonl"
+        path.write_text('{"id": "a", "status": "pass"}\nnot-json\n', encoding="utf-8")
+        result = run(
+            [PYTHON, str(self.script), "--results-jsonl", str(path), "--out-dir", str(self.root / "out")],
+            self.root,
+        )
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("line 2", result.stderr)
+
+    def test_exclude_omits_evidence(self):
+        results = self.write_results([{"id": "a", "status": "pass"}])
+        evidence = self.root / "evidence"
+        (evidence / "gui-backup").mkdir(parents=True)
+        (evidence / "gui-backup" / "db.bak").write_text("x", encoding="utf-8")
+        (evidence / "shot.png").write_text("x", encoding="utf-8")
+        out = self.root / "out"
+        result = run(
+            [
+                PYTHON,
+                str(self.script),
+                "--results",
+                str(results),
+                "--out-dir",
+                str(out),
+                "--evidence-dir",
+                str(evidence),
+                "--exclude",
+                "gui-backup/*",
+            ],
+            self.root,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = (out / "report.md").read_text(encoding="utf-8")
+        self.assertIn("shot.png", report)
+        self.assertNotIn("db.bak", report)
+        data = json.loads((out / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual([item["path"] for item in data["evidence"]], ["shot.png"])
 
     def test_usage_exit_2(self):
         result = run([PYTHON, str(self.script)], self.root)
@@ -1598,6 +1689,48 @@ tier: 1
         self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
         self.assertIn("risk ?", status.stdout)
 
+    def test_tier1_fixed_review_requires_review_delta(self):
+        review = (
+            "## Review\n\n"
+            "- Reviewer / model: `sonnet / s2`\n"
+            "- Findings: `none`\n"
+            "- Result: `fixed`"
+        )
+        self.write("tier1.md", self.tier1_doc(data="yes", review=review))
+        strict = self.run_check("--tier", "1", "--strict")
+        self.assertEqual(strict.returncode, 1, strict.stdout + strict.stderr)
+        self.assertIn("tier1.review_delta", strict.stdout)
+        with_delta = (
+            review
+            + "\n\n## Review delta\n\n"
+            + "- Changes after review: `none`"
+        )
+        self.write("tier1.md", self.tier1_doc(data="yes", review=with_delta))
+        result = self.run_check("--tier", "1", "--strict")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_git_diff_check_fails_on_whitespace(self):
+        self.assertEqual(self.git("init", "-q").returncode, 0)
+        tracked = self.root / "tracked.txt"
+        tracked.write_text("ok\n", encoding="utf-8")
+        self.assertEqual(self.git("add", "tracked.txt").returncode, 0)
+        commit = self.git(
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=test",
+            "commit",
+            "-m",
+            "init",
+            "-q",
+        )
+        self.assertEqual(commit.returncode, 0, commit.stderr)
+        tracked.write_text("ok \n", encoding="utf-8")
+        self.write("tier1.md", self.tier1_doc())
+        result = self.run_check("--tier", "1")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("git.diff-check", result.stdout)
+
     def git(self, *args):
         return run(["git", *args], self.root)
 
@@ -1944,10 +2077,11 @@ class DoctorTest(unittest.TestCase):
         exclude = self.root / ".git" / "info" / "exclude"
         exclude.write_text(".claude/ai/\n", encoding="utf-8")
 
-    def run_doctor(self, *args):
+    def run_doctor(self, *args, env=None):
         return run(
             [PYTHON, str(self.script), "--root", str(self.root), *args],
             self.root,
+            env=env,
         )
 
     def test_healthy_workspace_passes(self):
@@ -1961,6 +2095,13 @@ class DoctorTest(unittest.TestCase):
         result = self.run_doctor()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("missing", result.stdout)
+
+    def test_clang_format_env_is_detected(self):
+        fake = self.root / ("clang-format.exe" if os.name == "nt" else "clang-format")
+        fake.write_text("", encoding="utf-8")
+        result = self.run_doctor(env={"CLANG_FORMAT": str(fake)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[PASS] tool.clang-format", result.stdout)
 
     def test_empty_config_warns(self):
         (self.work / "workflow.env").write_text("", encoding="utf-8")

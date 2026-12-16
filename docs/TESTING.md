@@ -74,7 +74,7 @@ ai-risk-review (终审时检查测试覆盖与执行安全)
 - `elevation`（管理员/普通用户）
 - `elevation_match`（驱动与目标进程的完整性级别比较；UIPI 不兼容时失败；同名多进程用 `pid` 指定）
 
-退出码：`0 PASS`、`1 FAIL`、`2 config/usage`、`3 SKIP`（没有配置检查，或只有 optional 检查）。预检结果写 `--json-out`，作为报告证据。
+退出码：`0 PASS`、`1 FAIL`、`2 config/usage`、`3 SKIP`（没有配置检查，或只有 optional 检查）。预检结果写 `--json-out`，作为报告证据。相对路径以配置所在 git 仓库根为基准解析；不在 git 仓库内时回退到配置文件所在目录。
 
 `command` 类型的字符串通过平台 shell 执行，优先使用 argv 数组；预检配置属于可信输入，不要加载来自不可信来源的配置。
 
@@ -91,6 +91,8 @@ ai-risk-review (终审时检查测试覆盖与执行安全)
 - 目标已运行时 `preflight.py` 的 `elevation_match` 才能直接比较；未启动时由驱动
   在启动阶段自检 `ELEVATION_MISMATCH`。
 - 记录提权次数作为度量：`-Report` 的 `environment.elevationCount`。
+- GUI 登录凭据必须来自用户确认或批准的本地测试配置；禁止从应用数据库读取/提取账号密码，凭据不得写入计划、报告或日志。
+- 项目专属的 UIA/CLI/DB 适配器固定在项目自己的测试目录，复用同一入口、等待策略与清理命令；公开插件不保存项目选择器。
 
 ## 5. 沙箱与数据隔离
 
@@ -100,6 +102,8 @@ ai-risk-review (终审时检查测试覆盖与执行安全)
 - 测试夹具用真实数据的脱敏副本；不要为测试在生产代码加钩子。
 
 ## 6. 预期失败与失败分类
+
+测试数据画像：计划中记录夹具的包数、记录数、文件数、总字节数，并与验收声明的规模对比；规模不足时显式登记差距，不把样本耗时直接外推为全量结论。
 
 每个用例必须能落到以下之一：
 
@@ -111,6 +115,8 @@ ai-risk-review (终审时检查测试覆盖与执行安全)
 | `blocked(environment)` | 权限、模型、GPU、依赖、会话问题 | 指定负责人和下一步 |
 
 **崩溃是产品失败**（除非专门测试崩溃恢复）。必须抓事件日志、转储和最后一条应用日志。
+
+缺陷回环：`fail(product)` 用例停止该路径，转入 `ai-debug`/修复后复跑同一用例；保留首轮失败与复跑通过两份证据，并在报告 `notes` 记录根因与修复。
 
 预期失败是最有价值的用例：重复导入、引用冲突、包损坏、取消、恢复。把它们写成 `skip(expected)` 或专门的 `fail(expected)` 断言，避免 harness 把弹窗当成挂起。
 
@@ -138,7 +144,8 @@ Qt/UIA 注意事项：
 - 原生文件夹选择框是同进程的 `#32770`：路径框常见 `AutomationId=1152`、确认按钮 `1`；本地化未知时用 `keys`/`click_at`；
 - 隐藏控件不在 UIA 树里，只断言可见状态；
 - 模态框会阻塞父窗口，先处理弹窗；
-- 崩溃后窗口句柄失效，轮询前先检查进程/窗口存活。
+- 崩溃后窗口句柄失效，轮询前先检查进程/窗口存活；
+- 时间证据分开记录：库/SDK 操作耗时记 `operation_ms`，从 UI 动作到状态可见记 `ui_visible_ms`（含自动化 invoke/轮询开销），不要把自动化延迟当成产品耗时。
 
 冒烟完成后用 `uia_to_cases.py` 把 `-Report` 的 step JSON 转成 `cases.json`：`OK → pass`、`SKIP → skip(expected)`、`FAIL → fail(product)`、`BLOCKED → blocked(environment)`；报告整体 FAIL/BLOCKED 但没有对应步骤时会补一条合成用例，避免失败/阻塞运行被转成通过。
 
@@ -149,6 +156,10 @@ Qt/UIA 注意事项：
 python .claude/ai/uia_to_cases.py --report evidence/uia-report.json --out cases.json
 
 python .claude/ai/e2e_report.py --results cases.json --out-dir <run> --evidence-dir evidence
+
+# JSONL: one case object per line; exclude private/backup evidence from the index
+python .claude/ai/e2e_report.py --results-jsonl evidence/results.jsonl --out-dir <run> \
+    --evidence-dir evidence --exclude "private/*"
 ```
 
 - `0 PASS`：没有 fail/blocked，且至少有一个用例 `pass`
@@ -156,7 +167,7 @@ python .claude/ai/e2e_report.py --results cases.json --out-dir <run> --evidence-
 - `2 usage`：参数/格式错误
 - `3 BLOCKED`：没有 fail，但有 `blocked(environment)`；空用例或全部用例 `skip` 也是 `SKIP`（退出 3），确需空跑时加 `--allow-empty`，确需接受全 skip 时加 `--allow-all-skip`
 
-未显式填写 `classification` 时按 status 推导：`blocked → environment`、`skip → expected`、`pass/fail → product`。全 skip 不是通过；只有至少一个 `pass` 的报告才可能是 PASS。
+未显式填写 `classification` 时按 status 推导：`blocked → environment`、`skip → expected`、`pass/fail → product`。全 skip 不是通过；只有至少一个 `pass` 的报告才可能是 PASS。`--results-jsonl` 直接消费一行一个用例对象的结果文件；`--exclude <glob>` 可重复，用于把备份或私有证据排除在证据索引之外。
 
 `report.md` 给人看，`report.json` 给 CI 和度量用。报告必须能追溯到证据路径。
 

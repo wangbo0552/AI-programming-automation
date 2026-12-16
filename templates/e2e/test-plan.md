@@ -9,6 +9,7 @@ a written matrix is an exploration, not a repeatable test.
 - Test level: `L0 | L1 | L2` (smoke / targeted / full E2E; not the feature tier)
 - In scope: `<...>`
 - Non-goals: `<...>`
+- Data profile / scale gap: `<packages, records, files, bytes vs claimed scenario>`
 
 ## Environment
 
@@ -17,6 +18,7 @@ a written matrix is an exploration, not a repeatable test.
 - Models / GPU / drivers: `<...>`
 - Database / storage: `<paths and sandbox copy>`
 - Elevation / desktop session: `<required? UIPI note>`
+- GUI login: `<user-confirmed test account source; never extracted from the app database>`
 
 ## Sandbox
 
@@ -37,6 +39,9 @@ a written matrix is an exploration, not a repeatable test.
 | `export-roundtrip` | e2e | export then verify hashes | all hashes match | happy |
 | `cancel-midway` | e2e | cancel during copy | rollback + retryable | failure |
 | `restart-after-crash` | e2e | kill app, restart | no orphan / idempotent | recovery |
+| `in-place-modified` | e2e | package files changed by the app itself | copies actual bytes or explicit failure | edge |
+| `missing-file-or-dir` | e2e | resource file/dir missing | blocked at preview or failed at start, no orphan | expected |
+| `nested-reparse-path` | e2e | junction/symlink inside resource tree | blocked PathEscape | expected |
 
 ## Expected failures
 
@@ -44,10 +49,16 @@ a written matrix is an exploration, not a repeatable test.
 |---|---|---|---|
 | `<case>` | `<error/dialog/skip>` | `expected` | `<product/env>` |
 
+## Defect loop
+
+- `fail(product)`: reproduce -> `ai-debug` -> fix -> rerun the same case; keep both the first failing run and the passing rerun as evidence.
+- Record `operation_ms` (library/SDK timing) and `ui_visible_ms` (UI action until visible, including automation invoke/poll overhead) separately when both exist.
+
 ## Evidence
 
 - Preflight JSON: `<path>`
 - Screenshots / logs / DB snapshots / hashes: `<paths>`
+- Timing evidence: `<operation_ms / ui_visible_ms>`
 - Crash evidence: `<event log / dump path>`
 
 ## Cleanup

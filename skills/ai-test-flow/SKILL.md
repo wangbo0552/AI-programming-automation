@@ -60,6 +60,8 @@ Phase 6 报告与回归
 
 每个用例写清：`id`、层级、输入/动作、预期、失败分类、证据要求。模板见 `templates/e2e/test-plan.md` 与 `templates/e2e/cases.example.json`。
 
+测试数据画像与规模差距：在计划中记录夹具的包数、记录数、文件数、总字节数，并与问题描述或验收声明宣称的规模对比。夹具规模明显不足时在计划与报告中显式登记差距，不把样本耗时直接外推为全量结论。
+
 ## Phase 1 环境预检
 
 先用 `doctor.py` 确认工作区与插件版本一致；`.claude/ai/VERSION` 缺失或落后时，先运行
@@ -87,12 +89,18 @@ python .claude/ai/preflight.py --config .claude/ai/preflight.json --json-out .cl
 
 预检失败先修环境，不要靠重试掩盖。预检结果写入 run 目录，作为报告证据。
 
+GUI 测试补充规则：
+
+- 登录凭据必须由用户在计划阶段确认或来自批准的本地测试配置；禁止从应用数据库读取、提取或尝试猜测客户端账号密码，凭据不得写入计划、报告或日志。
+- 项目专属 UIA/CLI/DB 适配器固定放在项目自己的测试目录并复用同一入口、等待策略与清理命令；公开插件不保存项目选择器。
+
 ## Phase 2 沙箱与夹具
 
 - 默认沙箱：复制数据库/存储/配置到测试根，测试只操作副本。
 - 就地测试必须登记：备份路径、恢复步骤、风险接受人、清理命令。
 - 破坏性步骤（删除、改引用、覆盖导入、发布）单独批准，并在账本记录。
 - 夹具用真实数据的脱敏副本，优先真实路径与真实配置。
+- 数据库/服务类备份优先使用一致性快照；恢复时先确认被测进程已退出，再恢复并校验哈希，恢复失败不得视为清理成功。
 - 测试结束必须清理测试创建的子树；清理要幂等。
 
 ## Phase 3 执行
@@ -104,6 +112,8 @@ python .claude/ai/preflight.py --config .claude/ai/preflight.json --json-out .cl
 - 每步设置超时；预期弹窗必须声明，不得用固定 sleep 猜。
 - 应用主窗口/进程消失立即判定崩溃，抓事件日志与转储。
 - 同一失败连续 3 次停止并转入 `ai-debug`；环境阻塞（如 `ELEVATION_MISMATCH`）先按 `blocked(environment)` 分类，不当作产品 bug 调试。
+- 缺陷回环：用例出现 `FAIL(product)` 时停止该路径，转入 `ai-debug`/修复后复跑同一用例；保留首轮失败与复跑通过两份证据，并在报告 `notes` 记录根因与修复。
+- 时间证据分开记录：库/SDK 操作耗时记 `operation_ms`，从 UI 动作到状态可见的耗时记 `ui_visible_ms`（含自动化 invoke/轮询开销），不要把自动化延迟当成产品耗时。
 
 ### 适配器接口
 
@@ -149,6 +159,8 @@ launch/reset → navigate → act → read_state → assert → evidence → cle
 ```bash
 python .claude/ai/uia_to_cases.py --report evidence/uia-report.json --out cases.json --evidence evidence/01-main.png
 python .claude/ai/e2e_report.py --results cases.json --out-dir .claude/ai/test-runs/<run> --evidence-dir evidence
+# 也可以直接消费一行一个用例的 JSONL；用 --exclude 排除备份/私有证据
+python .claude/ai/e2e_report.py --results-jsonl evidence/results.jsonl --out-dir .claude/ai/test-runs/<run> --evidence-dir evidence --exclude "gui-backup/*"
 ```
 
 `uia_to_cases.py` 把 UI 冒烟步骤映射为 `pass/skip/fail/blocked`；报告整体 FAIL 但没有失败步骤、或 BLOCKED 但没有阻塞步骤时，会补一条合成用例，避免把失败/阻塞运行转成通过。
