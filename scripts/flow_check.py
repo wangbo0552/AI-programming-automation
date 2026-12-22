@@ -21,6 +21,13 @@ Optional verification:
   --check-git       verify commit hashes in baseline.md and ledger.md exist
   --check-review    read the reviewer transcript and verify it matches the
                     ledger's recorded reviewer model
+  --behavior-base   baseline ref for the behavior diff summary (default:
+                    origin/main); tier 2 delivery summarizes behavior_diff.py
+                    public-api/header/large/base-changed flags
+
+Utility modes:
+  --tier 1 --init   create a tier1.md skeleton when it does not exist
+  --archive         move baseline/plan/ledger/tier1 into history/<stamp>-<slug>/
 
 Warnings do not fail the run unless --strict is given.
 Exit codes: 0 PASS, 1 FAIL, 2 usage/config. --status exits 0 when the
@@ -32,8 +39,10 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 EXIT_PASS = 0
@@ -50,6 +59,68 @@ ACCEPTED_RE = re.compile(r"accepted by|risk acceptor|风险接受", re.IGNORECAS
 NO_FINDINGS_RE = re.compile(r"未发现|no findings|no defect|none", re.IGNORECASE)
 TRUTHY_VALUES = {"yes", "true", "1", "y", "required"}
 RISK_FLAGS = ("data", "concurrency", "contract", "security")
+TIER1_SKELETON = """---
+schema: 1
+artifact: tier1
+tier: 1
+---
+
+# Tier 1 change — `<short title>`
+
+## Change
+
+- What: `<one or two sentences>`
+- Why: `<user-visible reason>`
+- Files: `<paths>`
+
+## Targeted verification
+
+- Command: `<targeted test command>`
+- Exit code: `<0 | 1>`
+- Cases / assertions: `<n> / <n>`
+- Log path: `<path>`
+
+## Risk flags
+
+- data: `no`
+- concurrency: `no`
+- contract: `no`
+- security: `no`
+- Notes: `none`
+
+## Behavior changes
+
+- Behavior: `<none | user-visible contract, error timing or error-code change>`
+- Compatibility: `<impact on existing data, packages or old versions>`
+
+## Test evidence
+
+- Report path: `<test-runs/.../report.md, or n/a>`
+- Real-data coverage: `<yes/no + fixture scale vs claimed scenario, or n/a>`
+
+## Review
+
+Required when any risk flag above is `yes`.
+
+- Reviewer / model: `<name / model>`
+- Findings: `<none | finding + file:line>`
+- Result: `<pass | fixed>`
+
+## Review delta
+
+Required when code changes after the focused review.
+
+- Changes after review: `<none | change + file:line + delta review result>`
+
+## Risk / rollback
+
+- Risk: `<what could break>`
+- Rollback: `<revert commit / restore command>`
+
+## Commit
+
+- Commit: `<sha or suggested commit message>`
+"""
 
 
 def _clean(value: str) -> str:
@@ -242,6 +313,7 @@ class Checker:
         tier: int = 2,
         check_git: bool = False,
         check_review: bool = False,
+        behavior_base: str | None = None,
     ):
         self.directory = directory
         self.phase = phase
@@ -249,6 +321,7 @@ class Checker:
         self.tier = tier
         self.check_git = check_git
         self.check_review = check_review
+        self.behavior_base = behavior_base
         self.checks: list[dict] = []
         self.meta: dict[str, dict[str, str]] = {}
         self.summary: dict = {
@@ -1059,6 +1132,62 @@ class Checker:
             self._check_commit("tier1.commit", commit_value, "commit")
         self.summary["tier1"]["commit"] = _display(commit_value)
 
+    def check_behavior_diff(self) -> None:
+        script = self.directory / "behavior_diff.py"
+        if not script.is_file():
+            self.ok("behavior.diff", "skipped: behavior_diff.py not found")
+            return
+        base = self.behavior_base or "origin/main"
+        probe = self._git("rev-parse", "--verify", "--quiet", "%s^{commit}" % base)
+        if probe is None or probe.returncode != 0:
+            self.ok("behavior.diff", "skipped: baseline ref %s not found" % base)
+            return
+        try:
+            result = subprocess.run(
+                [sys.executable, str(script), "--base", base],
+                cwd=str(self._repo_root()),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except OSError as exc:
+            self.warn("behavior.diff", "cannot run behavior_diff.py (%s)" % exc)
+            return
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout).strip().splitlines()
+            self.ok(
+                "behavior.diff",
+                "skipped: %s" % (detail[0] if detail else "no merge-base"),
+            )
+            return
+        flagged: list[str] = []
+        interesting = {"public-api", "header", "large", "base-changed"}
+        for line in result.stdout.splitlines():
+            if not line.startswith("| `"):
+                continue
+            cells = [cell.strip() for cell in line.strip("|").split("|")]
+            if len(cells) < 4:
+                continue
+            path = cells[0].strip("`")
+            hits = [
+                flag.strip()
+                for flag in cells[3].split(",")
+                if flag.strip() in interesting
+            ]
+            if hits:
+                flagged.append("%s (%s)" % (path, ",".join(hits)))
+        if flagged:
+            shown = "; ".join(flagged[:8])
+            more = "" if len(flagged) <= 8 else "; ... %d more" % (len(flagged) - 8)
+            self.warn(
+                "behavior.diff",
+                "%d file(s) need caller/behavior audit: %s%s"
+                % (len(flagged), shown, more),
+            )
+        else:
+            self.ok("behavior.diff", "no public-api/header/large/base-changed flags")
+
     def check_workspace_diff(self) -> None:
         probe = self._git("rev-parse", "--is-inside-work-tree")
         if probe is None or probe.returncode != 0:
@@ -1168,6 +1297,87 @@ class Checker:
             print("next: run full verification, then deliver")
 
 
+def _tier1_template() -> str:
+    candidate = Path(__file__).resolve().parent.parent / "templates" / "tier1.md"
+    if candidate.is_file():
+        try:
+            return candidate.read_text(encoding="utf-8")
+        except OSError:
+            pass
+    return TIER1_SKELETON
+
+
+def init_tier1(directory: Path) -> int:
+    path = directory / "tier1.md"
+    if path.exists():
+        print("tier1.md already exists: %s" % path, file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        path.write_text(_tier1_template(), encoding="utf-8", newline="\n")
+    except OSError as exc:
+        print("cannot write %s: %s" % (path, exc), file=sys.stderr)
+        return EXIT_USAGE
+    print("created: %s" % path)
+    print(
+        "next: fill ## Change, ## Targeted verification and ## Commit, "
+        "then run flow_check.py --tier 1"
+    )
+    return EXIT_PASS
+
+
+def _archive_slug(directory: Path, override: str | None) -> str:
+    source = override or ""
+    if not source:
+        for name in ("plan.md", "ledger.md", "tier1.md", "baseline.md"):
+            path = directory / name
+            if not path.is_file():
+                continue
+            try:
+                lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+            except OSError:
+                continue
+            for line in lines:
+                if not line.startswith("# "):
+                    continue
+                title = line[2:].strip()
+                title = re.sub(
+                    r"^(?:Plan|Ledger|Baseline|Tier 1 change)\s*[—\-:：]*\s*",
+                    "",
+                    title,
+                )
+                source = title
+                break
+            if source:
+                break
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", source).strip("-").lower()
+    slug = re.sub(r"-{2,}", "-", slug)[:40].strip("-")
+    return slug
+
+
+def archive_artifacts(directory: Path, override: str | None = None) -> int:
+    names = [
+        name
+        for name in ("baseline.md", "plan.md", "ledger.md", "tier1.md")
+        if (directory / name).is_file()
+    ]
+    if not names:
+        print("nothing to archive in %s" % directory, file=sys.stderr)
+        return EXIT_USAGE
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    slug = _archive_slug(directory, override)
+    folder = "%s-%s" % (stamp, slug) if slug else stamp
+    target = directory / "history" / folder
+    try:
+        target.mkdir(parents=True, exist_ok=False)
+        for name in names:
+            shutil.move(str(directory / name), str(target / name))
+    except OSError as exc:
+        print("archive failed: %s" % exc, file=sys.stderr)
+        return EXIT_USAGE
+    print("archived: %s -> %s" % (", ".join(names), target))
+    return EXIT_PASS
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Validate ai-feature-flow baseline, plan, ledger or tier1 artifacts."
@@ -1187,6 +1397,25 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("1", "2"),
         default=None,
         help="artifact set: tier 1 uses tier1.md, tier 2 uses baseline/plan/ledger (default: auto-detect)",
+    )
+    parser.add_argument(
+        "--behavior-base",
+        default="origin/main",
+        help="baseline ref for the behavior diff summary (default: origin/main)",
+    )
+    parser.add_argument(
+        "--init",
+        action="store_true",
+        help="create a tier1.md skeleton (requires --tier 1)",
+    )
+    parser.add_argument(
+        "--archive",
+        action="store_true",
+        help="move workspace artifacts into history/<stamp>-<slug>/",
+    )
+    parser.add_argument(
+        "--archive-name",
+        help="slug override used by --archive",
     )
     parser.add_argument(
         "--status",
@@ -1221,6 +1450,14 @@ def main(argv: list[str] | None = None) -> int:
         print("missing workspace directory: %s" % directory, file=sys.stderr)
         return EXIT_USAGE
 
+    if args.init:
+        if args.tier != "1":
+            print("--init requires --tier 1", file=sys.stderr)
+            return EXIT_USAGE
+        return init_tier1(directory)
+    if args.archive:
+        return archive_artifacts(directory, args.archive_name)
+
     if args.tier:
         tier = int(args.tier)
     elif (directory / "tier1.md").is_file() and not (directory / "plan.md").is_file():
@@ -1234,6 +1471,7 @@ def main(argv: list[str] | None = None) -> int:
         tier=tier,
         check_git=args.check_git,
         check_review=args.check_review,
+        behavior_base=args.behavior_base,
     )
     if tier == 1:
         checker.check_tier1()
@@ -1242,6 +1480,7 @@ def main(argv: list[str] | None = None) -> int:
         checker.check_plan()
         if args.phase == "delivery":
             checker.check_ledger()
+            checker.check_behavior_diff()
     checker.check_workspace_diff()
 
     if args.status:
@@ -1258,6 +1497,7 @@ def main(argv: list[str] | None = None) -> int:
         "strict": bool(args.strict),
         "check_git": bool(args.check_git),
         "check_review": bool(args.check_review),
+        "behavior_base": args.behavior_base,
         "directory": str(directory),
         "summary": checker.summary,
         "checks": checker.checks,

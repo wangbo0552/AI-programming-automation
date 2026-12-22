@@ -1,0 +1,18 @@
+{
+  "description": "Inject ai-workflow workspace status at session start",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/session_status.py"],
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

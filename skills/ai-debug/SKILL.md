@@ -1,6 +1,6 @@
 ---
 name: ai-debug
-description: 遇到 bug、测试失败、崩溃、flaky 测试或意外行为时，在提出修复前先复现并定位根因，再给出最小修复与回归证据；适用于 Windows C++/Qt 桌面应用、脚本与 GUI 测试失败；不用于实现或修改新功能（用 ai-feature-flow）、设计或执行 E2E 测试套件（用 ai-test-flow）、仅需交付证据（用 ai-verify）或整分支风险评审（用 ai-risk-review）。Use when debugging any bug, failing test, crash, flaky test or unexpected behavior before proposing a fix: reproduce it, find the root cause, apply a minimal fix and prove it with a regression test; for Windows C++/Qt desktop apps, scripts and GUI test failures; not for implementing features (ai-feature-flow), designing or running E2E suites (ai-test-flow), evidence-only verification (ai-verify) or branch risk review (ai-risk-review).
+description: 遇到 bug、测试失败、崩溃、flaky 测试或"为什么…失效/不生效/没反应/不弹窗/不显示/卡死/点击无反应"等异常行为时，先复现并定位根因再修复，给出最小修复与回归证据；适用于 Windows C++/Qt 桌面应用、脚本与 GUI 测试失败；不用于实现或修改新功能（用 ai-feature-flow）、设计或执行 E2E 测试套件（用 ai-test-flow）、仅需交付证据（用 ai-verify）或整分支风险评审（用 ai-risk-review）。Debug bugs, failing tests, crashes, flaky tests and unexpected behavior or UI symptoms (not working, no response, missing popup/dialog, freeze): reproduce and find the root cause before proposing a fix, then prove it with a regression test; for Windows C++/Qt desktop apps, scripts and GUI tests; not for new features (ai-feature-flow), E2E suite design or execution (ai-test-flow), evidence-only verification (ai-verify) or branch risk review (ai-risk-review).
 ---
 
 # AI Debug
@@ -73,6 +73,15 @@ NO FIXES WITHOUT ROOT CAUSE INVESTIGATION FIRST
    - 修源头，不修报错点；完整方法见 `references/root-cause-tracing.md`。
    - 符号、调用链、影响面优先用代码智能工具；必要时二分输入或二分提交定位。
 
+6. **UI / 交互症状先观测**
+   - "不弹窗 / 按钮没反应 / 菜单项看不到 / 界面无变化"这类问题，读代码之前必须先用运行态观测取证：启动软件、UIA 冒烟、截图、事件日志或临时调试日志。
+   - 只靠读代码推断的假设不算 Phase 1 证据；先确认"实际发生了什么"（例如菜单是否创建但不可见、动作是否被禁用），再解释为什么发生。
+
+### 排查时间盒
+
+- 连续 2 个假设被证伪，或 10 分钟没有实质进展：停下来向用户汇报已排除项、当前最可能的假设，并请求一个能决定方向的信息（复现步骤、截图、日志、设备状态）。
+- 不允许长时间沉默地反复读代码或输出冗长分析；用户询问进度时先给结论、证据与下一步，不重述过程。
+
 Phase 1 通过标准：能说清**发生了什么**以及**为什么发生**，并有可复现证据。
 
 ### Phase 2 模式分析
@@ -139,6 +148,8 @@ Phase 1 通过标准：能说清**发生了什么**以及**为什么发生**，�
 | "看着像 X，直接改" | 看到症状不等于理解根因 |
 | "参考实现太长，大概照着改" | 部分理解必然埋 bug；读完整再动手 |
 | "再试一个修复就好"（已失败 2 次以上） | 3 次失败说明假设或架构有问题，先停下来讨论 |
+| "读代码就能看出来，不用跑起来" | UI/交互症状必须运行态观测；不运行就无法区分没创建、不可见与不可用 |
+| "再读一遍代码就找到了" | 2 个假设被证伪或 10 分钟无进展必须汇报并请求关键信息 |
 | "先按症状压住，等会儿再看" | 症状修复会让真正的根因更难发现 |
 
 ## 诊断报告契约

@@ -1,6 +1,6 @@
 ---
 name: ai-feature-flow
-description: 用分级、门禁和账本编排一次非平凡软件变更；Windows C++/Qt 桌面应用的新功能、功能移植、跨模块重构与高风险修复优先使用；不用于对已有功能做系统化测试（用 ai-test-flow）或仅需构建/测试证据（用 ai-verify）。Orchestrate non-trivial changes with tiering, baseline contracts, planning, batched implementation, independent review and delivery gates; use for new features, ports, cross-module or high-risk work on Windows C++/Qt desktop apps; not for testing an existing feature (use ai-test-flow) or evidence-only verification (use ai-verify).
+description: 用分级、门禁和账本编排一次非平凡软件变更：新功能、功能移植、跨模块重构与高风险修复优先使用；不用于对已有功能做系统化测试（用 ai-test-flow）或仅需构建/测试证据（用 ai-verify）。Tiered, gated workflow for non-trivial changes (new features, ports, cross-module refactors, high-risk fixes) with baseline contracts, planning, batched implementation, independent review and delivery gates; not for testing an existing feature (ai-test-flow) or evidence-only verification (ai-verify).
 ---
 
 # AI Feature Flow
@@ -51,7 +51,8 @@ Tier 1 的风险评审和 Tier 2 的 Phase 2 使用同一套标记：
 
 - 有标记 → 该任务单独评审 + 失败路径测试；无标记 → 每 3~4 任务批量评审。
 - Tier 1 的标记和评审结果写入 `tier1.md` 的 `## Risk flags` / `## Review`；Tier 2 写入 `plan.md` 任务行或 `ledger.md`。
-- 拿不准是否不可逆时按 Tier 2；但不要给 Tier 1 套完整仪式。Tier 1 用 `templates/tier1.md` 记录变更、定向验证、风险与 commit，不需要 `baseline.md`/`plan.md`/`ledger.md`；Tier 2 才使用三个工件。
+- 拿不准是否不可逆时按 Tier 2；但不要给 Tier 1 套完整仪式。Tier 1 用 `templates/tier1.md` 记录变更、定向验证、风险与 commit，不需要 `baseline.md`/`plan.md`/`ledger.md`；Tier 2 才使用三个工件。可用 `python .claude/ai/flow_check.py --tier 1 --init` 生成 `tier1.md` 骨架。
+- 5 秒自检：改到配置 schema、持久化/用户数据、删除/恢复、并发/锁、公共接口或错误码 → 不是纯 Tier 1，按风险标记或 Tier 2 处理。
 
 ## 会话预算
 
@@ -103,7 +104,7 @@ Tier 1 的风险评审和 Tier 2 的 Phase 2 使用同一套标记：
 - 每任务按 `ai-tdd` 先写失败测试并确认失败原因，再最小实现；定向测试通过才进入下一任务。
 - 每 3~4 个任务批量评审；带 `data`/`concurrency`/`contract`/`security` 标记的任务单独评审（见「任务级风险标记」）。
 - 每轮批量评审固定四项检查：diff 面是否在白名单内、死代码、重复造轮、测试证据。
-- 每批跑一次与主分支的行为差异审计。
+- 每批跑一次与主分支的行为差异审计（`behavior_diff.py`；`flow_check.py --phase delivery` 也会汇总其 public-api/header/large/base-changed 标记）。
 - 账本记录：任务、commit、测试证据、裁决、偏差。
 - 同一失败连续 3 次，停止重试并转入 `ai-debug`；根因未明确前不得继续叠补丁；连续 3 次修复无效时由 `ai-debug` 触发架构质疑并与用户讨论。
 

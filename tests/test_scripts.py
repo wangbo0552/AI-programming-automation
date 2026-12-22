@@ -162,6 +162,127 @@ class VerifyShTest(unittest.TestCase):
         self.assertEqual(data["steps"][0]["exit"], 1)
         self.assertEqual(data["steps"][0]["name"], "lib")
 
+    def commit_all(self):
+        self.assertEqual(
+            run(
+                ["git", "config", "user.email", "test@example.com"], self.root
+            ).returncode,
+            0,
+        )
+        self.assertEqual(
+            run(["git", "config", "user.name", "test"], self.root).returncode,
+            0,
+        )
+        self.assertEqual(run(["git", "add", "-A"], self.root).returncode, 0)
+        result = run(["git", "commit", "-q", "-m", "base"], self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def summary_text(self, result):
+        match = re.search(r"^summary: (.+)$", result.stdout, re.MULTILINE)
+        self.assertIsNotNone(match, result.stdout)
+        return Path(match.group(1).strip()).read_text(encoding="utf-8")
+
+    def test_step_logs_are_isolated_per_run(self):
+        self.config.write_text(
+            'BUILD_LIB_CMD="echo run"\nTEST_EXES=()\n', encoding="utf-8"
+        )
+        first = run(["bash", str(self.script), "lib"], self.root)
+        second = run(["bash", str(self.script), "lib"], self.root)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        logs = self.root / ".claude" / "ai" / "logs"
+        lib_logs = sorted(logs.glob("*/lib.log"))
+        self.assertEqual(len(lib_logs), 2, first.stdout + second.stdout)
+        summaries = sorted(logs.glob("summary-*.md"))
+        self.assertEqual(len(summaries), 2)
+        text = "\n".join(path.read_text(encoding="utf-8") for path in summaries)
+        stamps = {path.parent.name for path in lib_logs}
+        self.assertEqual(len(stamps), 2)
+        for stamp in stamps:
+            self.assertIn(stamp, text)
+
+    def _auto_config(self):
+        return (
+            'BUILD_LIB_CMD="true"\n'
+            'BUILD_APP_CMD="true"\n'
+            'BUILD_TESTS_CMD="true"\n'
+            'AUTO_LIB_PATHS="apparatus/"\n'
+            'AUTO_APP_PATHS="client/"\n'
+            "TEST_EXES=()\n"
+        )
+
+    def _prepare_auto_repo(self, config_text=None):
+        (self.root / "apparatus").mkdir()
+        (self.root / "apparatus" / "a.cpp").write_text("v1\n", encoding="utf-8")
+        (self.root / "client").mkdir()
+        (self.root / "client" / "b.cpp").write_text("v1\n", encoding="utf-8")
+        (self.root / "README.md").write_text("# demo\n", encoding="utf-8")
+        self.config.write_text(
+            config_text or self._auto_config(), encoding="utf-8"
+        )
+        self.commit_all()
+
+    def test_auto_routes_library_only(self):
+        self._prepare_auto_repo()
+        (self.root / "apparatus" / "a.cpp").write_text("v2\n", encoding="utf-8")
+        result = run(["bash", str(self.script), "auto"], self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.summary_text(result)
+        self.assertIn("## lib", summary)
+        self.assertNotIn("## app", summary)
+        self.assertIn("- mode: auto", summary)
+
+    def test_auto_routes_app_to_full(self):
+        self._prepare_auto_repo()
+        (self.root / "client" / "b.cpp").write_text("v2\n", encoding="utf-8")
+        result = run(["bash", str(self.script), "auto"], self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.summary_text(result)
+        self.assertIn("## lib", summary)
+        self.assertIn("## app", summary)
+
+    def test_auto_skips_docs_only(self):
+        self._prepare_auto_repo()
+        (self.root / "README.md").write_text("# demo v2\n", encoding="utf-8")
+        result = run(["bash", str(self.script), "auto"], self.root)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("RESULT: SKIP", result.stdout)
+        self.assertIn("no build-affecting changes", result.stdout)
+
+    def test_auto_falls_back_to_full_when_unconfigured(self):
+        config = (
+            'BUILD_LIB_CMD="true"\n'
+            'BUILD_APP_CMD="true"\n'
+            "TEST_EXES=()\n"
+        )
+        self._prepare_auto_repo(config)
+        (self.root / "apparatus" / "a.cpp").write_text("v2\n", encoding="utf-8")
+        result = run(["bash", str(self.script), "auto"], self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("path prefixes not configured", result.stdout)
+        summary = self.summary_text(result)
+        self.assertIn("## lib", summary)
+        self.assertIn("## app", summary)
+
+    def test_notes_when_tests_do_not_grow(self):
+        (self.root / "src").mkdir()
+        (self.root / "src" / "a.cpp").write_text("v1\n", encoding="utf-8")
+        self.config.write_text(
+            "TEST_EXES=()\n"
+            'TEST_CMDS=("printf \'test cases: 2\\nassertions: 3\\n\'")\n',
+            encoding="utf-8",
+        )
+        self.commit_all()
+        (self.root / "src" / "a.cpp").write_text("v2\n", encoding="utf-8")
+        first = run(["bash", str(self.script), "quick"], self.root)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertNotIn("note: test cases/assertions", first.stdout)
+        time.sleep(0.05)
+        second = run(["bash", str(self.script), "quick"], self.root)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertIn("note: test cases/assertions unchanged", second.stdout)
+        self.assertIn("2/3 -> 2/3", second.stdout)
+
 
 class BehaviorDiffTest(unittest.TestCase):
     def setUp(self):
@@ -568,6 +689,59 @@ class PluginManifestTest(unittest.TestCase):
             "Elevate",
         ):
             self.assertIn(action, text, action)
+
+
+class HookTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.work = self.root / ".claude" / "ai"
+        self.work.mkdir(parents=True)
+        shutil.copyfile(
+            ROOT / "scripts" / "flow_check.py", self.work / "flow_check.py"
+        )
+        self.script = ROOT / "scripts" / "session_status.py"
+
+    def run_hook(self, cwd):
+        full_env = os.environ.copy()
+        full_env.setdefault("PYTHONIOENCODING", "utf-8")
+        return subprocess.run(
+            [PYTHON, str(self.script)],
+            cwd=str(self.root),
+            input=json.dumps({"cwd": str(cwd)}),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=full_env,
+        )
+
+    def test_hooks_json_points_to_session_status(self):
+        data = json.loads(
+            (ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8")
+        )
+        entries = data["hooks"]["SessionStart"]
+        self.assertTrue(entries)
+        command = entries[0]["hooks"][0]
+        self.assertEqual(command["type"], "command")
+        self.assertIn("session_status.py", json.dumps(command))
+        self.assertIn("${CLAUDE_PLUGIN_ROOT}", json.dumps(command))
+
+    def test_quiet_without_artifacts(self):
+        result = self.run_hook(self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip(), "")
+
+    def test_prints_status_when_artifacts_exist(self):
+        (self.work / "tier1.md").write_text(
+            "---\nschema: 1\nartifact: tier1\ntier: 1\n---\n\n## Change\n\n- What: x\n",
+            encoding="utf-8",
+        )
+        result = self.run_hook(self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[ai-workflow]", result.stdout)
+        self.assertIn("tier: 1", result.stdout)
 
 
 class InitWorkspaceTest(unittest.TestCase):
@@ -1806,6 +1980,79 @@ tier: 1
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("not found", result.stdout)
 
+    def test_init_creates_tier1_skeleton(self):
+        result = self.run_check("--tier", "1", "--init")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        path = self.work / "tier1.md"
+        self.assertTrue(path.is_file())
+        self.assertIn("## Change", path.read_text(encoding="utf-8"))
+        again = self.run_check("--tier", "1", "--init")
+        self.assertEqual(again.returncode, 2, again.stdout + again.stderr)
+
+    def test_init_requires_tier1_flag(self):
+        result = self.run_check("--init")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_archive_moves_artifacts_into_history(self):
+        self.write_all()
+        result = self.run_check("--archive")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for name in ("baseline.md", "plan.md", "ledger.md"):
+            self.assertFalse((self.work / name).exists(), name)
+        archived = sorted((self.work / "history").glob("*/plan.md"))
+        self.assertEqual(len(archived), 1, result.stdout)
+        self.assertTrue((archived[0].parent / "baseline.md").is_file())
+        self.assertTrue((archived[0].parent / "ledger.md").is_file())
+        self.assertIn("archived:", result.stdout)
+        again = self.run_check("--archive")
+        self.assertEqual(again.returncode, 2, again.stdout + again.stderr)
+
+    def test_behavior_diff_summary_warns_on_public_api(self):
+        shutil.copyfile(
+            ROOT / "scripts" / "behavior_diff.py",
+            self.work / "behavior_diff.py",
+        )
+        self.write_all()
+        self.assertEqual(self.git("init", "-q").returncode, 0)
+        include = self.root / "include"
+        include.mkdir()
+        api = include / "api.h"
+        api.write_text("#pragma once\n", encoding="utf-8")
+        self.assertEqual(self.git("add", "-A").returncode, 0)
+        self.assertEqual(
+            self.git(
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "user.name=test",
+                "commit",
+                "-q",
+                "-m",
+                "base",
+            ).returncode,
+            0,
+        )
+        self.assertEqual(self.git("tag", "base-ref").returncode, 0)
+        api.write_text("#pragma once\nint f();\n", encoding="utf-8")
+        self.assertEqual(self.git("add", "-A").returncode, 0)
+        self.assertEqual(
+            self.git(
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "user.name=test",
+                "commit",
+                "-q",
+                "-m",
+                "change",
+            ).returncode,
+            0,
+        )
+        result = self.run_check("--behavior-base", "base-ref")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[WARN] behavior.diff", result.stdout)
+        self.assertIn("include/api.h", result.stdout)
+
 
 class TemplateContractTest(unittest.TestCase):
     def setUp(self):
@@ -2153,6 +2400,49 @@ class DoctorTest(unittest.TestCase):
     def test_prune_logs_rejects_nonpositive(self):
         result = self.run_doctor("--prune-logs", "0")
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_claude_rules_warns_when_missing_snippet(self):
+        (self.root / "CLAUDE.md").write_text(
+            "# Project\n\nUses ai-feature-flow and ai-verify.\n", encoding="utf-8"
+        )
+        result = self.run_doctor()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[WARN] claude-rules", result.stdout)
+        self.assertIn("ai-debug", result.stdout)
+        (self.root / "CLAUDE.md").write_text(
+            "ai-feature-flow ai-debug ai-verify ai-test-flow\n", encoding="utf-8"
+        )
+        ok = self.run_doctor()
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertIn("[PASS] claude-rules", ok.stdout)
+
+    def test_prune_logs_removes_run_dirs(self):
+        run_dir = self.work / "logs" / "20260101-000000-123"
+        run_dir.mkdir()
+        (run_dir / "lib.log").write_text("old\n", encoding="utf-8")
+        old_time = time.time() - 40 * 86400
+        os.utime(run_dir, (old_time, old_time))
+        result = self.run_doctor("--prune-logs", "30")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(run_dir.exists())
+        self.assertIn("removed 1 log file", result.stdout)
+
+    def test_prune_runs(self):
+        runs = self.work / "test-runs"
+        old = runs / "20260101-000000-old"
+        recent = runs / "20990101-000000-recent"
+        old.mkdir(parents=True)
+        recent.mkdir(parents=True)
+        (old / "report.md").write_text("old\n", encoding="utf-8")
+        old_time = time.time() - 40 * 86400
+        os.utime(old, (old_time, old_time))
+        result = self.run_doctor("--prune-runs", "30")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(old.exists())
+        self.assertTrue(recent.exists())
+        self.assertIn("removed 1 test run dir", result.stdout)
+        rejected = self.run_doctor("--prune-runs", "0")
+        self.assertEqual(rejected.returncode, 2, rejected.stdout + rejected.stderr)
 
 
 class UiToCasesTest(unittest.TestCase):
@@ -2756,7 +3046,7 @@ class DocsConsistencyTest(unittest.TestCase):
     def test_eval_cases_have_assets_and_are_listed(self):
         suite = ROOT / "evals" / "skill-routing"
         cases = sorted(path.name for path in suite.iterdir() if path.is_dir())
-        self.assertEqual(len(cases), 12)
+        self.assertEqual(len(cases), 13)
         readme = (ROOT / "evals" / "README.md").read_text(encoding="utf-8")
         for case in cases:
             self.assertTrue((suite / case / "prompt.md").is_file(), case)

@@ -32,6 +32,7 @@ portable part.
 - Tier 1: one session, revertible, no irreversible change to persisted data/format, public contract or concurrency semantics — inline implementation + targeted verification in `tier1.md`; cross-module additive wiring is allowed; no baseline/plan/ledger.
 - Tier 1 with a risk flag: Tier 1 scale and revertible, but touches data/concurrency/contract/security — add a focused review and a failure-path test; still no baseline/plan/ledger.
 - Tier 2: irreversible data/format/contract/concurrency change, or multi-session/unreviewable diff, or whole-branch final review — baseline + plan + ledger + batched implementation + independent final review + baseline audit.
+- Quick self-check: touching config schema, persisted user data, deletion/recovery, concurrency/locks, public interfaces or error codes is not a plain Tier 1 change — use a risk flag or Tier 2.
 - "More than 4 tasks" is a warning for multi-session work, not a hard trigger; the hard trigger is "cannot finish and self-verify in one session".
 - Task risk flags are `data`, `concurrency`, `contract`, `security`. A flagged task is reviewed individually and needs a failure-path test; unflagged tasks are batch-reviewed every 3–4 tasks.
 - These tiers apply to Windows C++/Qt desktop projects and other cross-module work; data migration is one optional test scenario, not a prerequisite.
@@ -59,6 +60,8 @@ portable part.
 
 - On any bug, test failure, crash, unexpected behavior or flaky test, use `ai-debug` before proposing fixes: no root-cause investigation, no fix.
 - Read the full error, reproduce it, check recent changes, collect evidence at component boundaries and trace the data flow to the source; one hypothesis and one minimal change at a time.
+- For UI/interaction symptoms (no popup, button does nothing, menu item invisible, frozen app), collect runtime evidence first (launch the app, UIA smoke, screenshot, event log, temporary logging) before reasoning from code alone.
+- Timebox: after 2 falsified hypotheses or 10 minutes without progress, stop and report excluded causes plus the single piece of information you need; keep progress replies short.
 - Write a failing regression test before the fix; after the fix rerun the same command and quote evidence.
 - After 3 failed fix attempts, stop and question the architecture with the user.
 - `ai-debug` owns diagnosis only; the active flow (`ai-feature-flow`, `ai-test-flow`, `ai-verify`) keeps tiers, gates and artifacts. Record the diagnosis (`file:line`, evidence, minimal fix, regression command) in `tier1.md`, `ledger.md` or verification evidence. `blocked(environment)` is not a product bug.
@@ -67,17 +70,21 @@ portable part.
 
 - No command output, no claim of “pass”, “fixed” or “all green”.
 - An unconfigured workspace reports `SKIP` (exit 3), not `PASS`; use `--allow-empty` only for an intentional no-op run.
-- `verify.sh` writes `.claude/ai/logs/summary-*.md` and `summary-*.json`; quote both as evidence.
+- `verify.sh` writes `.claude/ai/logs/summary-*.md` and `summary-*.json`, with per-run step logs under `.claude/ai/logs/<stamp>/`; quote both summary paths and step log paths as evidence.
+- Choose the verification mode by change surface: `auto` routes by git diff using `AUTO_LIB_PATHS`/`AUTO_APP_PATHS`/`AUTO_TEST_PATHS`, or pick `full`/`lib`/`quick` explicitly; do not rerun `full` repeatedly for the same change.
+- When source files changed but test cases/assertions did not grow, `verify.sh` prints a `note:` reminding you to add or update tests for behavior changes.
 - Run the full build and tests before delivery; add a UI smoke check when the change touches rendering.
 - For behavior, data-migration or permission tests, use `ai-test-flow` and `.claude/ai/e2e_report.py` (`--results-jsonl` and `--exclude` supported); convert `uia_smoke.ps1 -Report` output with `uia_to_cases.py`. A crash is a product failure unless the test is about crash recovery.
 - On `fail(product)`, fix through `ai-debug` and rerun the same case; keep first-failure and rerun-pass evidence. Record `operation_ms` and `ui_visible_ms` separately when timing matters.
 - An all-skip E2E report is `SKIP`, not `PASS`; use `--allow-all-skip` only with a named acceptor.
-- Before Tier 2 delivery, run `.claude/ai/flow_check.py --phase delivery`; add `--check-git --check-review` to verify commits and the reviewer transcript. Tier 1 uses `--tier 1`. A `FAIL` blocks delivery.
+- Before Tier 2 delivery, run `.claude/ai/flow_check.py --phase delivery`; add `--check-git --check-review` to verify commits and the reviewer transcript. Delivery also summarizes `behavior_diff.py` flags (public-api/header/large/base-changed); pass `--behavior-base` if the baseline ref is not `origin/main`. Tier 1 uses `--tier 1`. A `FAIL` blocks delivery.
 - A Tier 1 change with a risk flag needs a filled `## Review` in `tier1.md` before delivery; `flow_check.py --tier 1 --strict` enforces it. Code changed after review needs `## Review delta` / a delta re-review; `flow_check.py` also runs `git diff --check` and blocks on whitespace errors.
-- A new session starts with `.claude/ai/flow_check.py --status`, then the ledger's open items.
+- Create a missing Tier 1 record with `.claude/ai/flow_check.py --tier 1 --init`; after delivery run `.claude/ai/flow_check.py --archive` to move baseline/plan/ledger/tier1 into `history/` so the next task does not read a stale ledger.
+- A new session starts with `.claude/ai/flow_check.py --status` (the plugin's SessionStart hook also injects it automatically), then the ledger's open items.
 - For native desktop clients, start from `templates/ui-smoke/`; keep any generated smoke script and test cases under `.claude/ai/tests/`.
 - GUI tests must match driver and target integrity: use `preflight.py` `elevation_match`, and `uia_smoke.ps1 -Elevate` for an elevated target. `ELEVATION_MISMATCH` is `BLOCKED(environment)`, not a product failure; if `.claude/ai` scripts are missing, initialize the workspace instead of hand-rolling a driver.
 - GUI login credentials must come from the user or an approved local test configuration; never extract them from the application database or write them into plans/reports/logs. Keep project-specific UI adapters in the project test directory.
+- Before GUI or real-data tests, confirm the test data directory is writable and allowed by the current permission mode (add it to the project `.claude/settings.local.json` permissions allow list or ask the user once); a blocked directory is `BLOCKED(environment)`, not a product failure.
 - Format changed lines only; no whole-repository reformatting.
 
 ## Review

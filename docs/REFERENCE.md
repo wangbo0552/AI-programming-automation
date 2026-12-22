@@ -9,15 +9,16 @@ Command-line and output reference. Shared constants and artifact fields are in
 |---|---|---|
 | `init_workspace.sh [repo]` | `--force`, `--force-config`, `--with-skeletons`, `--profile auto|cmake-qt|qmake-qt|msbuild-qt|generic`, `--check` | 0/1/2 |
 | `project_profile.py` | `--root`, `--profile`, `--out-env`, `--out-preflight`, `--json` | 0/1/2 |
-| `verify.sh [mode]` | modes `full|quick|run|lib|gui`; `--allow-empty`, `--json-out` | 0 PASS / 1 FAIL / 2 config / 3 SKIP |
-| `doctor.py` | `--root`, `--dir`, `--strict`, `--prune-logs <days>`, `--json-out` | 0/1/2 |
+| `verify.sh [mode]` | modes `full|quick|run|lib|gui|auto`; `--allow-empty`, `--json-out` | 0 PASS / 1 FAIL / 2 config / 3 SKIP |
+| `doctor.py` | `--root`, `--dir`, `--strict`, `--prune-logs <days>`, `--prune-runs <days>`, `--json-out` | 0/1/2 |
 | `preflight.py` | `--config`, `--json-out`, `--only` | 0/1/2/3 |
 | `e2e_report.py` | `--results` or `--results-jsonl`, `--out-dir`, `--evidence-dir`, `--exclude`, `--title`, `--allow-empty`, `--allow-all-skip` | 0/1/2/3 |
 | `uia_to_cases.py` | `--report`, `--out`, `--title`, `--evidence` | 0/2 |
 | `db_snapshot.py snapshot` | `--db`, `--out`, `--tables`, `--full` | 0/2 |
 | `db_snapshot.py diff` | `--before`, `--after`, `--out` | 0 same / 1 different / 2 usage |
 | `package_verify.py` | `--root`, `--manifest`, `--generate`, `--include`, `--exclude`, `--strict-extra`, `--json-out` | 0/1/2 |
-| `flow_check.py` | `--dir`, `--phase plan|delivery`, `--tier 1|2` (default: auto-detect), `--status`, `--check-git`, `--check-review`, `--strict`, `--json-out` | 0/1/2; `--status` exits 0 when readable |
+| `flow_check.py` | `--dir`, `--phase plan|delivery`, `--tier 1|2` (default: auto-detect), `--status`, `--check-git`, `--check-review`, `--behavior-base <ref>`, `--tier 1 --init`, `--archive [--archive-name <slug>]`, `--strict`, `--json-out` | 0/1/2; `--status` exits 0 when readable |
+| `session_status.py` | none (plugin `SessionStart` hook; prints `flow_check.py --status` when workspace artifacts exist) | 0 |
 | `behavior_diff.py` | `--base`, `--include-dir`, `--test-prefix`, `--large-threshold`, `--out` | 0/2 |
 | `format_changed.py` | `--dry-run`, `--all`, `--base` | 0/1/2 |
 | `session_metrics.py` | `--root`, `--since`, `--until`, `--out` | 0/2 |
@@ -28,6 +29,8 @@ Command-line and output reference. Shared constants and artifact fields are in
 | Variable | Used by | Meaning |
 |---|---|---|
 | `WORKFLOW_ENV` | `verify.sh` | alternate `workflow.env` path |
+| `AUTO_LIB_PATHS` / `AUTO_APP_PATHS` / `AUTO_TEST_PATHS` | `verify.sh auto` | space-separated path prefixes for automatic mode routing |
+| `AUTO_BASE` | `verify.sh auto` | merge-base ref used when the working tree has no uncommitted diff (default `origin/main`) |
 | `CLANG_FORMAT` | `format_changed.py` | clang-format executable |
 | `TEST_CASES_REGEX` / `TEST_ASSERTIONS_REGEX` | `verify.sh` | one capture group each, for JSON counts |
 | `TEST_RESULT_REGEX` | `verify.sh` | lines printed after a test step |
@@ -68,3 +71,15 @@ For Tier 1, `--strict` treats a missing `## Risk flags`, an unfilled
 `## Review` for a flagged change, or a missing `## Review delta` when the
 review result is `fixed` as a failure. `flow_check.py` also runs
 `git diff --check` and reports whitespace errors as a failure.
+
+`flow_check.py --tier 1 --init` writes a `tier1.md` skeleton; `--archive`
+moves finished artifacts into `.claude/ai/history/<stamp>-<slug>/`.
+Tier 2 delivery also summarizes `behavior_diff.py` flags using
+`--behavior-base` (default `origin/main`).
+
+`verify.sh` stores step logs per run under `.claude/ai/logs/<stamp>/` so
+earlier summaries keep valid log paths; summaries and step TSVs stay at the
+`logs/` root. `auto` mode routes by changed paths (`AUTO_LIB_PATHS`,
+`AUTO_APP_PATHS`, `AUTO_TEST_PATHS`) and falls back to `full` when unset.
+When a working tree has source changes but test cases/assertions did not grow
+relative to the previous run, `verify.sh` prints a `note:` reminder.

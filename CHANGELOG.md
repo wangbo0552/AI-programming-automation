@@ -2,6 +2,48 @@
 
 All notable changes to this project are documented here.
 
+## 0.11.0 - 2026-12-22
+
+### Added
+
+- `hooks/hooks.json` + `scripts/session_status.py`: plugin SessionStart hook
+  injects `flow_check.py --status` when the project has `.claude/ai` artifacts
+  (silent otherwise).
+- `verify.sh auto` mode routes by changed paths via `AUTO_LIB_PATHS`,
+  `AUTO_APP_PATHS`, `AUTO_TEST_PATHS` (falls back to `full` when unset); step
+  logs are written per run under `.claude/ai/logs/<stamp>/` so older summaries
+  keep valid log paths; prints a `note:` when source changed but test
+  cases/assertions did not grow vs the previous run.
+- `flow_check.py --tier 1 --init` creates a `tier1.md` skeleton; `--archive`
+  moves workspace artifacts into `history/<stamp>-<slug>/`; tier 2 delivery
+  summarizes `behavior_diff.py` public-api/header/large/base-changed flags
+  (`--behavior-base`, default `origin/main`).
+- `doctor.py` checks `CLAUDE.md` for workflow triggers (`ai-feature-flow`,
+  `ai-debug`, `ai-verify`, `ai-test-flow`) and warns when the snippet is
+  missing; `--prune-runs <days>` cleans `test-runs/`; `--prune-logs` also
+  removes per-run log directories.
+- `ai-debug`: real-symptom trigger words (失效/不生效/没反应/不弹窗/不显示/卡死),
+  runtime-observation-first rule for UI symptoms, and a troubleshooting timebox
+  (2 falsified hypotheses or 10 minutes).
+- `ai-feature-flow` / `ai-verify` / `ai-subagent-dev` / `ai-risk-review`:
+  Tier 1 init hint + 5-second self-check, archive step, batch-vs-per-task
+  review clarification, stronger reviewer model preference.
+- `ai-test-flow`: permission/auto-mode preflight check for test data directories.
+- Eval `skill-routing/debug-symptom` using real UI-symptom phrasing; tightened
+  skill descriptions.
+
+### Tests
+
+- `VerifyShTest`: per-run log isolation, auto routing (lib/app/docs/unconfigured),
+  test-growth note.
+- `FlowCheckTest`: tier1 init, archive, behavior diff summary warning.
+- `DoctorTest`: CLAUDE.md trigger warning, run-dir pruning, `--prune-runs`.
+- `HookTest`: hooks manifest and session_status output.
+
+### Changed
+
+- Version 0.11.0.
+
 ## 0.10.0 - 2026-12-15
 
 ### Added

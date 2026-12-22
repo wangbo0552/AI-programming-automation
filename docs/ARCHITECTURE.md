@@ -46,7 +46,7 @@ artifacts     baseline.md, plan.md, ledger.md, tier1.md,
 |---|---|---|
 | Core protocol | `init_workspace.sh`, `project_profile.py`, `verify.sh`, `preflight.py`, `e2e_report.py`, `uia_to_cases.py`, `db_snapshot.py`, `package_verify.py`, `flow_check.py`, `doctor.py`, `check.sh` | command-driven; usable across projects |
 | C/C++ adapters | `behavior_diff.py` (include/tests layout), `format_changed.py` (clang-format, VS 2022 search) | replace or configure for another toolchain |
-| Claude Code adapter | `session_metrics.py` (transcript JSONL, subagents) | tied to the Claude Code transcript format |
+| Claude Code adapter | `session_metrics.py` (transcript JSONL, subagents), `hooks/hooks.json` + `session_status.py` (SessionStart status injection) | tied to the Claude Code transcript and hook format |
 | Windows UI adapter | `templates/ui-smoke/uia_smoke.ps1` | Windows UI Automation only |
 
 Keeping adapters as standalone files means a toolchain change touches one

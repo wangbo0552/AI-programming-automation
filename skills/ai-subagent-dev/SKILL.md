@@ -1,6 +1,6 @@
 ---
 name: ai-subagent-dev
-description: 用独立上下文的子代理逐任务执行已冻结的实现计划：生成任务 brief、派实现子代理、派独立任务评审（规格符合 + 代码质量）、限定范围修复循环，最后由独立上下文/新会话做整分支终审（不同模型可选）；用于任务基本独立、已冻结计划的多任务实现；不用于制定计划（用 ai-feature-flow）、单任务或强耦合内联实现、替代整分支风险评审（用 ai-risk-review）或测试执行（用 ai-test-flow）。Execute a frozen implementation plan task-by-task with fresh implementer subagents and independent task reviewers (spec compliance + code quality, scoped fix loop), then a whole-branch final review in an independent context (a different model when available); not for planning (ai-feature-flow), single or tightly-coupled inline tasks, replacing whole-branch risk review (ai-risk-review) or test execution (ai-test-flow).
+description: 用独立上下文的子代理逐任务执行已冻结的实现计划：生成任务 brief、派实现子代理、派独立任务评审（规格符合 + 代码质量）、限定范围修复循环，最后由独立上下文/新会话做整分支终审（不同模型可选）；用于任务基本独立、已冻结计划的多任务实现；不用于制定计划（用 ai-feature-flow）、单任务或强耦合内联实现、替代整分支风险评审（用 ai-risk-review）或测试执行（用 ai-test-flow）。Execute a frozen plan task-by-task with fresh implementer subagents, independent task reviewers (spec compliance + code quality) and a scoped fix loop, then whole-branch final review; not for planning (ai-feature-flow), single or tightly-coupled inline tasks, whole-branch risk review (ai-risk-review) or test execution (ai-test-flow).
 ---
 
 # AI Subagent Dev
@@ -12,6 +12,7 @@ description: 用独立上下文的子代理逐任务执行已冻结的实现计�
 - **主会话只做协调**：写账本、生成评审包、派发子代理、裁决冲突；不亲自修评审发现。
 - **没有评审不算完成**：每任务必须同时通过规格符合与代码质量两项结论；修复后必须限定范围复审。
 - **账本是唯一恢复依据**：上下文压缩或重启后，以账本（`ledger.md`）和 `git log` 为准，不凭记忆重派已完成任务。
+- **执行模式二选一**：本模式是逐任务评审（一任务一实现子代理 + 一独立评审子代理）；`ai-feature-flow` 的“每 3~4 个任务批量评审”只适用于内联执行模式，使用本技能时不再叠加批量评审。
 
 ## 何时使用与边界
 
@@ -70,7 +71,7 @@ description: 用独立上下文的子代理逐任务执行已冻结的实现计�
 | 多文件集成、需要判断 | 标准模型 |
 | 架构/设计判断、大范围理解 | 最强模型 |
 
-不指定模型会继承主会话模型（可能最贵且不符合任务需要）。评审子代理必须使用独立上下文/新会话；能指定与实现者不同的模型时优先指定（单模型允许）。风险标记任务必须保留 reviewer transcript 路径。
+不指定模型会继承主会话模型（可能最贵且不符合任务需要）。评审子代理必须使用独立上下文/新会话；能指定与实现者不同的模型或更强档位时优先指定（单模型允许；环境提供 Pro 档位时，评审优先用更强档位），风险标记任务必须保留 reviewer transcript 路径。
 
 派发时必须给子代理：
 

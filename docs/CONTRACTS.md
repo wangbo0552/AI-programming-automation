@@ -167,7 +167,7 @@ reports whitespace errors from `git diff --check` as a failure.
 
 | Tool | Output |
 |---|---|
-| `verify.sh` | `summary-*.md` and `summary-*.json` under `.claude/ai/logs/` |
+| `verify.sh` | `summary-*.md` and `summary-*.json` under `.claude/ai/logs/`; per-run step logs under `.claude/ai/logs/<stamp>/` |
 | `preflight.py` | `--json-out`: `{status, checks[], source, duration_ms}` |
 | `e2e_report.py` | `report.json`: `{status, totals, warnings, cases[], evidence[]}` |
 | `flow_check.py` | `--json-out`: `{status, phase, tier, summary, checks[]}` |
@@ -176,6 +176,10 @@ reports whitespace errors from `git diff --check` as a failure.
 JSON is UTF-8; readers accept an optional BOM (PowerShell 5.1 output).
 `preflight.py` resolves relative paths against the containing git repository
 root, falling back to the configuration directory outside git.
+`flow_check.py --tier 1 --init` writes a `tier1.md` skeleton; `--archive` moves
+baseline/plan/ledger/tier1 into `.claude/ai/history/<stamp>-<slug>/`. Tier 2
+delivery adds a `behavior.diff` check summarizing `behavior_diff.py` flags
+against `--behavior-base` (default `origin/main`).
 
 ## 6. Skill boundaries
 

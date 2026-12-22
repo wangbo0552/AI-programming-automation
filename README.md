@@ -15,7 +15,8 @@
 | 类型 | 内容 |
 |---|---|
 | Skills | `ai-feature-flow`、`ai-brainstorm`、`ai-tdd`、`ai-debug`、`ai-subagent-dev`、`ai-test-flow`、`ai-verify`、`ai-risk-review` |
-| Scripts | `verify.sh`、`flow_check.py`、`doctor.py`、`project_profile.py`、`preflight.py`、`e2e_report.py`、`uia_to_cases.py`、`db_snapshot.py`、`package_verify.py`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py` |
+| Scripts | `verify.sh`、`flow_check.py`、`doctor.py`、`project_profile.py`、`preflight.py`、`e2e_report.py`、`uia_to_cases.py`、`db_snapshot.py`、`package_verify.py`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py`、`session_status.py` |
+| Hooks | `hooks/hooks.json`：SessionStart 自动注入 `flow_check.py --status`（仅项目存在 `.claude/ai` 工件时） |
 | Templates | `workflow.env.example`、`CLAUDE.snippet.md`、`tier1.md`、`ui-smoke/`、`e2e/`、`data-migration/`、个人测试体系 |
 | Docs | `docs/METHODOLOGY.md`、`docs/TESTING.md`、`docs/CONTRACTS.md`、`docs/ARCHITECTURE.md`、`docs/REFERENCE.md`，含 Mermaid 图解 |
 | Marketplace | 仓库根目录同时是 marketplace，可直接安装 |
@@ -80,8 +81,9 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - Tier 1（风险标记）：规模仍属 Tier 1 且可 revert，但触及 `data`/`concurrency`/`contract`/`security` 时，加一次聚焦评审和失败路径测试；
 - Tier 2：不可逆、单会话做不完/一次审不完，或需要整分支终审，走完整流程；
 - 分级看功能，评审看任务；`>4 个任务` 只是跨会话预警，硬阈值是“一个会话做不完”；
-- Tier 2 交付前运行 `flow_check.py --phase delivery`（`--check-git --check-review` 校验 commit，并校验 reviewer transcript 与账本评审者模型一致），Tier 1 用 `--tier 1`；计划、账本、评审来源或手工验收未闭合时阻断交付；
-- 用户说“先给方案/评估”且后续可能改代码时先判级并落 `tier1.md`/`plan.md` 再动源码；数据/路径安全改动交付前必须有最小真实数据探针；评审后改代码需记录 `## Review delta`；
+- Tier 2 交付前运行 `flow_check.py --phase delivery`（`--check-git --check-review` 校验 commit，并校验 reviewer transcript 与账本评审者模型一致；同时汇总 `behavior_diff.py` 的 public-api/header/large/base-changed 标记，`--behavior-base` 可改基线），Tier 1 用 `--tier 1`；计划、账本、评审来源或手工验收未闭合时阻断交付；
+- Tier 1 可用 `flow_check.py --tier 1 --init` 生成 `tier1.md` 骨架；5 秒自检：改到配置 schema、持久化/用户数据、删除/恢复、并发/锁、公共接口或错误码就不是纯 Tier 1；
+- 用户说“先给方案/评估”且后续可能改代码时先判级并落 `tier1.md`/`plan.md` 再动源码；数据/路径安全改动交付前必须有最小真实数据探针；评审后改代码需记录 `## Review delta`；交付完成运行 `flow_check.py --archive` 把工件移入 `history/`，避免旧账本串任务；
 
 触发示例：`用 ai-feature-flow 做这个跨模块功能`、`把参考项目的这个功能移植过来`、`实现这个新功能`。
 
@@ -115,6 +117,8 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 
 - 铁律：没有完成根因调查，不得提出修复方案或修改生产代码；
 - 四阶段：根因调查（完整错误、稳定复现、最近改动、多组件边界证据、回溯数据流）→ 模式分析 → 单假设最小验证 → 失败测试 + 最小修复 + 回归验证；
+- UI/交互症状（失效、不生效、没反应、不弹窗、不显示、卡死）先用运行态观测取证（启动应用/UIA/截图/事件日志/临时日志），只靠读代码的假设不算 Phase 1 证据；
+- 排查时间盒：连续 2 个假设被证伪或 10 分钟无进展，停下汇报已排除项并请求一个关键信息；用户催进度时先给结论与下一步；
 - 一次只改一个变量；修复无效先回 Phase 1，连续 3 次修复无效时停止并质疑架构，与用户讨论后再继续；
 - 诊断报告契约：症状与复现、根因（含 `file:line`）、证据、影响范围、最小修复、回归测试与验证命令、未确认项；
 - 只负责诊断与验证修复：`ai-feature-flow` 保留 Tier/门禁/工件，`ai-test-flow` 保留测试设计与 `blocked(environment)` 分类，`ai-verify` 保留交付证据门禁，`ai-risk-review` 保留静态风险评审；
@@ -130,7 +134,8 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 - 所有交接走文件（`.claude/ai/subagent/`）：task brief、实现报告、单文件 review package；子代理不继承主会话历史；
 - 每任务独立实现子代理遵循 `ai-tdd`；任务评审必须给出规格符合 + 代码质量两项结论；
 - 修复循环最多 3 轮，每轮后做限定范围复审；Minor 延后到终审，与计划冲突的发现由主会话裁决并记入账本；
-- 评审者在独立上下文/新会话中工作；能指定不同模型时优先指定（模型不同是加分项，不是硬性条件）；风险标记任务必须保留 reviewer transcript；
+- 评审者在独立上下文/新会话中工作；能指定不同模型或更强档位时优先指定（模型不同是加分项，不是硬性条件）；风险标记任务必须保留 reviewer transcript；
+- 本模式逐任务评审；`ai-feature-flow` 的“每 3~4 任务批量评审”只用于内联执行模式，二者不叠加；
 - 全部任务完成后仍调用 `ai-risk-review` 做整分支终审并写入 `ledger.md` Review provenance；不替代 `ai-verify` 与 `flow_check.py --phase delivery`；
 - 配套提示词：`prompts/implementer.md`、`prompts/task-reviewer.md`、`prompts/re-review.md`。
 
@@ -160,9 +165,10 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 在声称完成、修复或全绿之前，运行构建与测试并给出证据。
 
 - 没有运行输出，不得说“通过”；
-- 报告必须含命令、退出码、用例数/断言数；`verify.sh` 同时写 `summary-*.json`；
+- 报告必须含命令、退出码、用例数/断言数；`verify.sh` 同时写 `summary-*.json`，步骤日志按 run 存于 `.claude/ai/logs/<stamp>/`，不被后续运行覆盖；
+- 按改动面选 `verify.sh` 模式：`auto` 按 `AUTO_LIB_PATHS`/`AUTO_APP_PATHS`/`AUTO_TEST_PATHS` 路由，或显式 `full`/`lib`/`quick`，同一改动不要反复跑 `full`；源码有改动但用例数未增长时输出 `note:` 提醒补测试；
 - 已知红与新增失败分开处理；
-- Tier 2 交付前用 `flow_check.py --phase delivery --check-git --check-review` 校验计划、账本、commit、评审来源与手工验收，FAIL 不得交付；Tier 1 用 `--tier 1`；
+- Tier 2 交付前用 `flow_check.py --phase delivery --check-git --check-review` 校验计划、账本、commit、评审来源、手工验收并汇总 `behavior_diff.py` 标记，FAIL 不得交付；Tier 1 用 `--tier 1`，缺失记录用 `--tier 1 --init` 生成，交付后 `--archive` 归档；
 - 改动触及界面渲染时补 UI 冒烟；Windows 原生客户端可从 `templates/ui-smoke/` 起步。
 
 触发示例：`按 ai-verify 验证一下`。
@@ -186,14 +192,15 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 |---|---|
 | `scripts/init_workspace.sh` | 一次性初始化项目工作台：复制脚本、生成 `workflow.env`、写入本地 git 排除；`--with-skeletons` 生成 `baseline.md`/`plan.md`/`ledger.md`/`tier1.md`，`--profile` 生成 C++/Qt 起始配置，`--check` 报告脚本漂移 |
 | `scripts/project_profile.py` | 按 `CMakeLists.txt`/`*.pro`/`*.sln` 自动生成 `workflow.env` 与 `preflight.json` 起点 |
-| `scripts/verify.sh` | 配置驱动的构建/测试运行器，支持 `TEST_EXES`/`TEST_CMDS`，输出 Markdown + JSON 证据与退出码（0 PASS / 1 FAIL / 2 配置错误 / 3 SKIP） |
-| `scripts/doctor.py` | 检查工作区脚本、配置、git exclude、日志目录/数量、版本与可选工具（clang-format/PowerShell/shellcheck/claude）；`--prune-logs <days>` 清理旧日志 |
+| `scripts/verify.sh` | 配置驱动的构建/测试运行器，支持 `TEST_EXES`/`TEST_CMDS` 与 `full\|quick\|run\|lib\|gui\|auto` 模式（`auto` 按改动路径路由），输出 Markdown + JSON 证据与退出码（0 PASS / 1 FAIL / 2 配置错误 / 3 SKIP）；步骤日志按 run 目录隔离，源码改动但用例数未增长时输出 `note:` |
+| `scripts/doctor.py` | 检查工作区脚本、配置、git exclude、日志目录/数量、版本、CLAUDE.md 触发条款与可选工具（clang-format/PowerShell/shellcheck/claude）；`--prune-logs <days>` 清理旧日志，`--prune-runs <days>` 清理旧测试 run |
 | `scripts/preflight.py` | 测试环境预检：文件/磁盘/写权限/SQLite 写探针/构建新鲜度/进程/端口/命令/环境变量/提权级别；`elevation_match` 比较驱动与目标进程的完整性级别；相对路径按 git 仓库根解析 |
 | `scripts/e2e_report.py` | 合并 JSON/JSONL 用例结果与证据为 `report.md`/`report.json`，区分产品失败、预期跳过与环境阻塞；`--exclude` 排除私有证据；全 skip 默认 `SKIP`，不冒充 PASS |
 | `scripts/uia_to_cases.py` | 把 `uia_smoke.ps1 -Report` 的 step JSON 转成 `cases.json`；整体 FAIL/BLOCKED 但没有对应步骤时补合成用例 |
 | `scripts/db_snapshot.py` | SQLite 快照与 diff（行数、摘要、可选全行增删） |
 | `scripts/package_verify.py` | 文件包的 SHA-256 清单生成与校验 |
-| `scripts/flow_check.py` | 交付门禁：校验 `baseline.md`/`plan.md`/`ledger.md` 或 `tier1.md`；`--status` 给下一步，`--check-git` 校验 commit，`--check-review` 校验 reviewer transcript |
+| `scripts/flow_check.py` | 交付门禁：校验 `baseline.md`/`plan.md`/`ledger.md` 或 `tier1.md`；`--status` 给下一步，`--check-git` 校验 commit，`--check-review` 校验 reviewer transcript，Tier 2 交付汇总 `behavior_diff.py` 标记（`--behavior-base`）；`--tier 1 --init` 生成 `tier1.md` 骨架，`--archive` 把工件移入 `history/` |
+| `scripts/session_status.py` | 插件 `SessionStart` hook 入口：项目存在 `.claude/ai` 工件时输出 `flow_check.py --status`，否则静默 |
 | `scripts/check.sh` | 本地与 CI 共用的单一检查入口 |
 | `scripts/behavior_diff.py` | 与主分支的差异审计：公共 API、测试、文档、大改动、共享文件 |
 | `scripts/format_changed.py` | 只格式化 git 改动行（含暂存区与 `--base` 分支差异），避免全仓重排 |
@@ -212,9 +219,13 @@ TEST_CASES_REGEX="test cases:[[:space:]]*([0-9]+)"
 TEST_ASSERTIONS_REGEX="assertions:[[:space:]]*([0-9]+)"
 ERROR_PATTERN="error (C|LNK|MSB)[0-9]+|error:|错误"
 GUI_SMOKE_CMD=""
+AUTO_LIB_PATHS=""
+AUTO_APP_PATHS=""
+AUTO_TEST_PATHS=""
+AUTO_BASE="origin/main"
 ```
 
-没有任何已配置步骤被执行时，`verify.sh` 报告 `RESULT: SKIP` 并以 3 退出；只有实际执行了至少一个步骤才会出现 `RESULT: PASS`。确需空跑时加 `--allow-empty`。每次运行在 `.claude/ai/logs/` 写入 `summary-*.md` 与 `summary-*.json`；JSON 含每步命令、退出码、日志、用例数与断言数，可用 `--json-out` 指定路径。
+没有任何已配置步骤被执行时，`verify.sh` 报告 `RESULT: SKIP` 并以 3 退出；只有实际执行了至少一个步骤才会出现 `RESULT: PASS`。确需空跑时加 `--allow-empty`。每次运行在 `.claude/ai/logs/` 写入 `summary-*.md` 与 `summary-*.json`，步骤日志写入按 run 隔离的 `.claude/ai/logs/<stamp>/`，后续运行不会覆盖历史证据；JSON 含每步命令、退出码、日志、用例数与断言数，可用 `--json-out` 指定路径。`auto` 模式按 `AUTO_LIB_PATHS`/`AUTO_APP_PATHS`/`AUTO_TEST_PATHS` 路由改动；源码有改动而用例数/断言数相对上次未增长时输出 `note:` 提示补测试。
 
 `behavior_diff.py` 的 `public-api`/`test`/`header` 默认值面向 C/C++ 布局，可用 `--include-dir`、`--test-prefix`、`--large-threshold` 覆盖。
 
@@ -276,6 +287,8 @@ GUI_SMOKE_CMD=""
 │   ├── marketplace.json
 │   └── icon.png
 ├── .github/workflows/validate.yml
+├── hooks/
+│   └── hooks.json
 ├── skills/
 │   ├── ai-feature-flow/SKILL.md
 │   ├── ai-brainstorm/SKILL.md
@@ -311,7 +324,8 @@ GUI_SMOKE_CMD=""
 │   ├── project_profile.py
 │   ├── behavior_diff.py
 │   ├── format_changed.py
-│   └── session_metrics.py
+│   ├── session_metrics.py
+│   └── session_status.py
 ├── templates/
 │   ├── workflow.env.example
 │   ├── CLAUDE.snippet.md
@@ -370,8 +384,8 @@ claude plugin eval . --case skill-routing/test-flow --runs 1 --max-cost-usd 2 --
 发布版本：
 
 ```bash
-git tag v0.10.0
-git push origin v0.10.0
+git tag v0.11.0
+git push origin v0.11.0
 ```
 
 ## 安全与脱敏

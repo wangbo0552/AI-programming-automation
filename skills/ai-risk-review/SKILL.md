@@ -1,13 +1,13 @@
 ---
 name: ai-risk-review
-description: 整分支、高风险改动或 Tier 1 风险标记改动的终审清单，覆盖数据删除、崩溃恢复、并发、事务与路径安全；发现必须带 file:line 与失败场景；不用于日常构建/测试验证（用 ai-verify）或实现修复。Risk review for merges, high-risk changes or Tier 1 risk-flagged changes, covering data deletion, crash recovery, concurrency, transactions and path safety; findings need file:line and failure scenarios; not for routine verification (use ai-verify) or implementing fixes.
+description: 整分支、高风险改动或 Tier 1 风险标记改动的终审清单，覆盖数据删除、崩溃恢复、并发、事务与路径安全；发现必须带 file:line 与失败场景；不用于日常构建/测试验证（用 ai-verify）或实现修复。Risk review checklist for merges, high-risk changes or Tier 1 risk-flagged changes (data deletion, crash recovery, concurrency, transactions, path safety); findings need file:line and failure scenarios; not for routine verification (ai-verify) or implementing fixes.
 ---
 
 # AI Risk Review
 
 ## 执行要求
 
-- 独立上下文/新会话；当前实现会话不能自评。能使用不同模型时优先使用，单模型环境不阻塞交付。
+- 独立上下文/新会话；当前实现会话不能自评。能使用不同模型或更强档位时优先使用（例如环境把分析档映射到更 Pro 的模型，评审优先指定该档位），单模型环境不阻塞交付。
 - 输入是整分支 diff + 基线行为契约，不是实现者自述。
 - Tier 1 风险标记改动只审该改动 diff + `tier1.md` 的风险标记与测试证据；不要求 `baseline.md`/`plan.md`。
 - 每条发现先验证再修。
