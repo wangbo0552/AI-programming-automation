@@ -12,6 +12,7 @@ Each case is a `prompt.md` plus `graders/criteria.md`:
 | `skill-routing/brainstorm` | `ai-brainstorm`, clarify product decisions before building |
 | `skill-routing/tdd` | `ai-tdd`, failing test before implementation |
 | `skill-routing/debug` | `ai-debug`, root cause before fix |
+| `skill-routing/debug-symptom` | `ai-debug`, real UI symptom phrasing ("失效/不弹窗"), runtime evidence and timebox |
 | `skill-routing/subagent-dev` | `ai-subagent-dev`, task brief + implementer + independent task review |
 | `skill-routing/test-flow` | `ai-test-flow`, L1 test plan |
 | `skill-routing/verify` | `ai-verify`, evidence before claims |

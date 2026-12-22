@@ -1,6 +1,6 @@
 ---
 name: ai-tdd
-description: 编写或修改行为代码时，先写失败测试并确认失败原因，再最小实现使其通过，最后在测试保护下重构；覆盖单元测试、脚本测试与 Qt/QTest，并给出 GUI 不可单测时的断言先行替代；不用于设计或执行 E2E 测试套件（用 ai-test-flow）、交付证据门禁（用 ai-verify）或根因调查（用 ai-debug）。Write a failing test first, watch it fail for the right reason, write the minimal implementation, verify it passes, then refactor under test protection; for unit, script and Qt/QTest work, with an assertion-first fallback for non-unit-testable GUI changes; not for E2E suite design/execution (ai-test-flow), delivery evidence gate (ai-verify) or root-cause investigation (ai-debug).
+description: 编写或修改行为代码时，先写失败测试并确认失败原因，再最小实现使其通过，最后在测试保护下重构；覆盖单元测试、脚本测试与 Qt/QTest，并给出 GUI 不可单测时的断言先行替代；不用于 E2E 测试套件（用 ai-test-flow）、交付证据门禁（用 ai-verify）或根因调查（用 ai-debug）。Write a failing test first, watch it fail for the right reason, implement minimally, verify green, then refactor under test protection; for unit, script and Qt/QTest work, with an assertion-first fallback for GUI; not for E2E suites (ai-test-flow), delivery evidence gate (ai-verify) or root-cause investigation (ai-debug).
 ---
 
 # AI TDD

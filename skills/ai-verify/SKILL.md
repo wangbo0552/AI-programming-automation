@@ -1,6 +1,6 @@
 ---
 name: ai-verify
-description: 在声称完成、修复或全绿之前，运行构建与测试并给出证据；不用于设计或执行 E2E 测试套件（用 ai-test-flow），也不替代整分支风险评审（用 ai-risk-review）。Evidence-based verification: no command output, no claim of pass; use before completion, commits or merges; not for designing or executing E2E suites (use ai-test-flow) or full-branch risk review (use ai-risk-review).
+description: 在声称完成、修复或全绿之前，运行构建与测试并给出证据；不用于设计或执行 E2E 测试套件（用 ai-test-flow），也不替代整分支风险评审（用 ai-risk-review）。Evidence-based verification: no command output, no claim of pass; use before completion, commits or merges; not for E2E suites (ai-test-flow) or full-branch risk review (ai-risk-review).
 ---
 
 # AI Verify
@@ -19,11 +19,14 @@ bash .claude/ai/verify.sh quick
 bash .claude/ai/verify.sh run
 bash .claude/ai/verify.sh lib
 bash .claude/ai/verify.sh gui
+bash .claude/ai/verify.sh auto
 ```
+
+按改动面选模式：只改库代码用 `lib`，只改测试用 `quick`/`run`，改到应用层用 `full`；`auto` 会按 `git diff --name-only`（无未提交改动时用与 `AUTO_BASE`/`origin/main` 的 merge-base 差异）和 `workflow.env` 中配置的 `AUTO_LIB_PATHS` / `AUTO_APP_PATHS` 路由，只改文档/配置时返回 SKIP。两个路径变量都未配置时 `auto` 回退为 `full`。不要把同一改动重复跑多次 `full`。
 
 如果项目已有等价入口，直接使用项目命令，不要为了插件改构建体系。
 
-退出码：`0`=PASS，`1`=FAIL，`2`=配置/用法错误，`3`=SKIP（没有任何已配置步骤被执行）。空配置不会报告 PASS；确需空跑时显式加 `--allow-empty`。每次运行都会在 `.claude/ai/logs/summary-*.md` 留下命令、退出码与结果的汇总证据。
+退出码：`0`=PASS，`1`=FAIL，`2`=配置/用法错误，`3`=SKIP（没有任何已配置步骤被执行）。空配置不会报告 PASS；确需空跑时显式加 `--allow-empty`。每次运行都会在 `.claude/ai/logs/summary-*.md` 留下命令、退出码与结果的汇总证据，步骤日志写入 `.claude/ai/logs/<stamp>/`，不会被后续运行覆盖。工作区有源码改动且用例数/断言数相对上一次运行未增长时，脚本会打印 `note:` 提示补测试。
 
 ## 交付门禁（Tier 2）
 
@@ -36,7 +39,9 @@ python .claude/ai/flow_check.py --phase delivery --check-git --check-review
 
 它校验 `baseline.md`/`plan.md`/`ledger.md` 的基线字段、计划完成度、评审来源（记录实现者/评审者模型与会话；不同模型为推荐项）与手工验收；`--check-git` 校验账本 commit，`--check-review` 读取 reviewer transcript，校验其存在且与账本评审者模型一致。`RESULT: FAIL` 时不得声称可交付。
 
-Tier 1 交付前运行 `python .claude/ai/flow_check.py --tier 1`，只校验 `tier1.md` 的定向验证证据；带 `data`/`concurrency`/`contract`/`security` 风险标记时加 `--strict`，确保 `## Review` 已填写。
+Tier 1 交付前运行 `python .claude/ai/flow_check.py --tier 1`，只校验 `tier1.md` 的定向验证证据；带 `data`/`concurrency`/`contract`/`security` 风险标记时加 `--strict`，确保 `## Review` 已填写。尚未创建 `tier1.md` 时先运行 `python .claude/ai/flow_check.py --tier 1 --init` 生成骨架。
+
+交付归档：`flow_check.py --phase delivery` 通过后，运行 `python .claude/ai/flow_check.py --archive` 将 `baseline.md`/`plan.md`/`ledger.md`/`tier1.md` 移入 `.claude/ai/history/<stamp>-<slug>/`，避免下一次任务读到旧账本。
 
 ## 证据报告
 

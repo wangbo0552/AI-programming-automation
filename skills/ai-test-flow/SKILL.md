@@ -1,6 +1,6 @@
 ---
 name: ai-test-flow
-description: 对已有功能、数据迁移、Windows C++/Qt 桌面 GUI、分析流水线或权限行为做系统化测试：定级、环境预检、沙箱、测试矩阵、执行、断言、证据、清理与回归；不用于实现或修改功能（用 ai-feature-flow），也不替代交付前的证据门禁（用 ai-verify）。Systematic testing workflow for existing features, migrations, Windows C++/Qt desktop GUI and data pipelines: tiering, preflight, sandbox, test matrix, execution, assertions, evidence and cleanup; not for implementing features (use ai-feature-flow) or replacing the delivery evidence gate (use ai-verify).
+description: 对已有功能、数据迁移、Windows C++/Qt 桌面 GUI、分析流水线或权限行为做系统化测试：定级、环境预检、沙箱、测试矩阵、执行、断言、证据、清理与回归；不用于实现或修改功能（用 ai-feature-flow），也不替代交付前的证据门禁（用 ai-verify）。Systematic testing workflow for existing features, migrations, desktop GUI and data pipelines: tiering, preflight, sandbox, test matrix, execution, assertions, evidence and cleanup; not for implementing features (ai-feature-flow) or replacing the delivery evidence gate (ai-verify).
 ---
 
 # AI Test Flow
@@ -86,6 +86,7 @@ python .claude/ai/preflight.py --config .claude/ai/preflight.json --json-out .cl
 - 会话：桌面已解锁（GUI 测试）；
 - 提权：GUI 测试用 `elevation_match` 比较驱动与目标进程的完整性级别；驱动低于目标时
   `BLOCKED(env)`，提示用 `uia_smoke.ps1 -Elevate` 一次性提权（只弹一次 UAC）。
+- 权限与自动模式：被测数据/配置目录对当前会话可读可写；Claude 自动模式或沙箱会拦截的仓库外目录，提前加入项目 `.claude/settings.local.json` 的 `permissions.allow` 或一次性请求用户授权，避免执行到 Phase 2 才 `BLOCKED(environment)`。
 
 预检失败先修环境，不要靠重试掩盖。预检结果写入 run 目录，作为报告证据。
 
@@ -185,7 +186,7 @@ python .claude/ai/e2e_report.py --results-jsonl evidence/results.jsonl --out-dir
 ## 硬规则
 
 - 默认不碰生产数据；就地测试必须备份 + 批准 + 清理。
-- 先预检，再执行；预检失败不得开始测试。
+- 先预检，再执行；预检失败不得开始测试。数据目录的读写权限与自动模式放行属于预检项，不要执行中才发现被拦截。
 - 工作区前置脚本缺失或版本不一致时先初始化，不得手写 UIA 驱动/坐标点击代替。
 - GUI 提权不兼容（`ELEVATION_MISMATCH`）是 `BLOCKED(env)`，不得用重试掩盖；用 `-Elevate` 一次性提权。
 - 预期失败是收益最高的用例，必须显式声明。

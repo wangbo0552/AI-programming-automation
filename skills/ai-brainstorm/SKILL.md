@@ -1,6 +1,6 @@
 ---
 name: ai-brainstorm
-description: 在产品决策不明确时澄清需求边界、目标与非目标、优先级和取舍，并输出可落盘的决策记录；用于新功能立项、范围争议、兼容性/交互取舍或用户明确要求头脑风暴；不用于代码或文档能回答的事实、需求已明确的任务、实现（用 ai-feature-flow/ai-tdd）、测试（用 ai-test-flow）、调试（用 ai-debug）或整分支评审（用 ai-risk-review）。Clarify unresolved product decisions: goals, non-goals, scope, priorities, compatibility and UX trade-offs, and return a decision record; use for ambiguous new features or explicit brainstorming requests; not for facts answerable from code or docs, implementation (ai-feature-flow/ai-tdd), testing (ai-test-flow), debugging (ai-debug) or branch review (ai-risk-review).
+description: 在产品决策不明确时澄清需求边界、目标与非目标、优先级和取舍，并输出可落盘的决策记录；用于新功能立项、范围争议、兼容性/交互取舍或用户明确要求头脑风暴；不用于代码或文档能回答的事实、需求已明确的任务、实现（用 ai-feature-flow/ai-tdd）、测试（用 ai-test-flow）、调试（用 ai-debug）或整分支评审（用 ai-risk-review）。Clarify unresolved product decisions (goals, non-goals, scope, priorities, compatibility and UX trade-offs) and return a decision record; not for facts answerable from code or docs, implementation (ai-feature-flow/ai-tdd), testing (ai-test-flow), debugging (ai-debug) or branch review (ai-risk-review).
 ---
 
 # AI Brainstorm

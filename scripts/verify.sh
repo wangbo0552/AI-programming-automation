@@ -28,12 +28,12 @@ for arg in "$@"; do
             JSON_OUT="${arg#*=}"
             ;;
         -h|--help)
-            printf 'usage: %s [full|quick|run|lib|gui] [--allow-empty] [--json-out <path>]\n' "$0"
+            printf 'usage: %s [full|quick|run|lib|gui|auto] [--allow-empty] [--json-out <path>]\n' "$0"
             exit 0
             ;;
         -*)
             printf 'unknown option: %s\n' "$arg" >&2
-            printf 'usage: %s [full|quick|run|lib|gui] [--allow-empty] [--json-out <path>]\n' "$0" >&2
+            printf 'usage: %s [full|quick|run|lib|gui|auto] [--allow-empty] [--json-out <path>]\n' "$0" >&2
             exit 2
             ;;
         *)
@@ -67,6 +67,10 @@ BUILD_LIB_CMD=""
 BUILD_APP_CMD=""
 BUILD_TESTS_CMD=""
 GUI_SMOKE_CMD=""
+AUTO_LIB_PATHS="${AUTO_LIB_PATHS:-}"
+AUTO_APP_PATHS="${AUTO_APP_PATHS:-}"
+AUTO_TEST_PATHS="${AUTO_TEST_PATHS:-}"
+AUTO_BASE="${AUTO_BASE:-origin/main}"
 TEST_EXES=()
 TEST_CMDS=()
 TEST_RESULT_REGEX="test cases:|assertions:"
@@ -86,8 +90,10 @@ mkdir -p "$LOG_DIR"
 cd "$ROOT" || exit 2
 
 STAMP="$(date '+%Y%m%d-%H%M%S')-$$"
+RUN_LOG_DIR="$LOG_DIR/$STAMP"
 SUMMARY="$LOG_DIR/summary-$STAMP.md"
 STEPS_FILE="$LOG_DIR/steps-$STAMP.tsv"
+mkdir -p "$RUN_LOG_DIR"
 : >"$STEPS_FILE"
 {
     printf '# Verification summary\n\n'
@@ -216,11 +222,123 @@ with open(out, "w", encoding="utf-8") as handle:
 PY
 }
 
+changed_files()
+{
+    local files=""
+    files="$(git -C "$ROOT" diff --name-only HEAD -- 2>/dev/null)"
+    if [ -z "$files" ]; then
+        local base="${AUTO_BASE:-origin/main}"
+        local merge_base=""
+        merge_base="$(git -C "$ROOT" merge-base "$base" HEAD 2>/dev/null)"
+        if [ -n "$merge_base" ]; then
+            files="$(git -C "$ROOT" diff --name-only "$merge_base"..HEAD -- 2>/dev/null)"
+        fi
+    fi
+    printf '%s' "$files"
+}
+
+path_matches()
+{
+    local path="$1"
+    local prefixes="$2"
+    local prefix
+    for prefix in $prefixes; do
+        case "$path" in
+            "$prefix"*)
+                return 0
+                ;;
+        esac
+    done
+    return 1
+}
+
+test_growth_note()
+{
+    local json_path="$1"
+    local note=""
+    note="$(python - "$STEPS_FILE" "$LOG_DIR" "$json_path" "$ROOT" <<'PY'
+import glob
+import json
+import os
+import subprocess
+import sys
+
+steps_path, log_dir, current_json, root = sys.argv[1:5]
+
+
+def totals(path):
+    cases = 0
+    assertions = 0
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                parts = line.rstrip("\n").split("\x1f")
+                if len(parts) != 9:
+                    continue
+                if parts[6].isdigit():
+                    cases += int(parts[6])
+                if parts[7].isdigit():
+                    assertions += int(parts[7])
+    except OSError:
+        pass
+    return cases, assertions
+
+
+cur_cases, cur_assertions = totals(steps_path)
+if not cur_cases and not cur_assertions:
+    sys.exit(0)
+current_real = os.path.realpath(current_json)
+candidates = [
+    path
+    for path in glob.glob(os.path.join(log_dir, "summary-*.json"))
+    if os.path.realpath(path) != current_real
+]
+if not candidates:
+    sys.exit(0)
+previous = max(candidates, key=os.path.getmtime)
+try:
+    with open(previous, encoding="utf-8") as handle:
+        data = json.load(handle)
+except (OSError, ValueError):
+    sys.exit(0)
+prev = data.get("totals") or {}
+prev_cases = prev.get("cases") or 0
+prev_assertions = prev.get("assertions") or 0
+if not prev_cases and not prev_assertions:
+    sys.exit(0)
+if cur_cases > prev_cases or cur_assertions > prev_assertions:
+    sys.exit(0)
+try:
+    diff = subprocess.run(
+        ["git", "-C", root, "diff", "--name-only", "HEAD", "--"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+except OSError:
+    sys.exit(0)
+if diff.returncode != 0 or not diff.stdout.strip():
+    sys.exit(0)
+print(
+    "note: test cases/assertions unchanged vs previous run (%d/%d -> %d/%d); "
+    "add cases when behavior changed"
+    % (prev_cases, prev_assertions, cur_cases, cur_assertions)
+)
+PY
+)"
+    if [ -n "$note" ]; then
+        printf '%s\n' "$note"
+        printf '%s\n' "$note" >>"$SUMMARY"
+    fi
+}
+
 finish()
 {
     local result="$1"
     local rc="$2"
     local json_path="${JSON_OUT:-${SUMMARY%.md}.json}"
+    test_growth_note "$json_path"
     printf '\nRESULT: %s\n' "$result"
     printf 'RESULT: %s\n' "$result" >>"$SUMMARY"
     if write_json "$json_path" "$result"; then
@@ -237,7 +355,7 @@ run_cmd()
 {
     local name="$1"
     local cmd="${2:-}"
-    local log="$LOG_DIR/$name.log"
+    local log="$RUN_LOG_DIR/$name.log"
     if [ -z "$cmd" ]; then
         printf '[%s] skipped (not configured)\n' "$name"
         return 0
@@ -274,7 +392,7 @@ run_one_test()
     local kind="$2"
     local command="$3"
     local runner_prefix="$4"
-    local log="$LOG_DIR/$name.log"
+    local log="$RUN_LOG_DIR/$name.log"
     RAN=$((RAN + 1))
     printf '[%s] %s\n' "$name" "$command"
     if [ "$kind" = "exe" ] && [ ! -f "$command" ]; then
@@ -359,8 +477,58 @@ case "$MODE" in
         fi
         run_cmd gui "${GUI_SMOKE_CMD}"
         ;;
+    auto)
+        if [ -z "${AUTO_LIB_PATHS:-}" ] && [ -z "${AUTO_APP_PATHS:-}" ] && [ -z "${AUTO_TEST_PATHS:-}" ]; then
+            printf '[auto] path prefixes not configured; running full\n'
+            run_cmd lib "${BUILD_LIB_CMD:-}"
+            run_cmd app "${BUILD_APP_CMD:-}"
+            run_cmd tests "${BUILD_TESTS_CMD:-}"
+            run_tests
+        else
+            CHANGED="$(changed_files)"
+            HAS_APP=0
+            HAS_LIB=0
+            HAS_TEST=0
+            HAS_OTHER=0
+            while IFS= read -r changed; do
+                [ -z "$changed" ] && continue
+                case "$changed" in
+                    .claude/*|docs/*|*.md)
+                        continue
+                        ;;
+                esac
+                if path_matches "$changed" "${AUTO_APP_PATHS:-}"; then
+                    HAS_APP=1
+                elif path_matches "$changed" "${AUTO_LIB_PATHS:-}"; then
+                    HAS_LIB=1
+                elif path_matches "$changed" "${AUTO_TEST_PATHS:-}"; then
+                    HAS_TEST=1
+                else
+                    HAS_OTHER=1
+                fi
+            done <<<"$CHANGED"
+            if [ "$HAS_APP" -eq 1 ] || [ "$HAS_OTHER" -eq 1 ]; then
+                printf '[auto] app/other paths changed; running full\n'
+                run_cmd lib "${BUILD_LIB_CMD:-}"
+                run_cmd app "${BUILD_APP_CMD:-}"
+                run_cmd tests "${BUILD_TESTS_CMD:-}"
+                run_tests
+            elif [ "$HAS_LIB" -eq 1 ]; then
+                printf '[auto] library paths changed; running lib + tests\n'
+                run_cmd lib "${BUILD_LIB_CMD:-}"
+                run_cmd tests "${BUILD_TESTS_CMD:-}"
+                run_tests
+            elif [ "$HAS_TEST" -eq 1 ]; then
+                printf '[auto] test paths changed; running quick\n'
+                run_cmd tests "${BUILD_TESTS_CMD:-}"
+                run_tests
+            else
+                printf '[auto] no build-affecting changes\n'
+            fi
+        fi
+        ;;
     *)
-        printf 'usage: %s [full|quick|run|lib|gui] [--allow-empty] [--json-out <path>]\n' "$0"
+        printf 'usage: %s [full|quick|run|lib|gui|auto] [--allow-empty] [--json-out <path>]\n' "$0"
         exit 2
         ;;
 esac

@@ -37,6 +37,8 @@ CONFIG_RE = re.compile(
     r"^(BUILD_[A-Z_]+_CMD|TEST_CMDS|TEST_EXES|GUI_SMOKE_CMD)=(.+)$"
 )
 LOG_SUFFIXES = {".log", ".md", ".json"}
+RUN_DIR_RE = re.compile(r"^\d{8}-\d{6}-\d+$")
+CLAUDE_TRIGGERS = ("ai-feature-flow", "ai-debug", "ai-verify", "ai-test-flow")
 
 
 def _run(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess | None:
@@ -236,7 +238,11 @@ class Doctor:
         path = self.workspace / "logs"
         if not path.is_dir():
             return
-        files = [item for item in path.iterdir() if item.is_file()]
+        files = [
+            item
+            for item in path.iterdir()
+            if item.is_file() or (item.is_dir() and RUN_DIR_RE.match(item.name))
+        ]
         if len(files) > 200:
             self.warn(
                 "logs.volume",
@@ -253,7 +259,22 @@ class Doctor:
         cutoff = time.time() - days * 86400
         removed = 0
         for item in sorted(path.iterdir()):
-            if item.is_symlink() or not item.is_file():
+            if item.is_symlink():
+                continue
+            if item.is_dir():
+                if not RUN_DIR_RE.match(item.name):
+                    continue
+                try:
+                    if item.stat().st_mtime >= cutoff:
+                        continue
+                    shutil.rmtree(item)
+                    removed += 1
+                    print("removed: %s" % item)
+                except OSError as exc:
+                    self.warn("prune", "cannot remove %s (%s)" % (item, exc))
+                    return
+                continue
+            if not item.is_file():
                 continue
             if item.suffix.lower() not in LOG_SUFFIXES:
                 continue
@@ -268,7 +289,31 @@ class Doctor:
                 return
         self.ok(
             "prune",
-            "removed %d log file(s) older than %d day(s)" % (removed, days),
+            "removed %d log file(s)/run dir(s) older than %d day(s)" % (removed, days),
+        )
+
+    def prune_runs(self, days: int) -> None:
+        path = self.workspace / "test-runs"
+        if not path.is_dir():
+            self.warn("prune-runs", "no test-runs directory: %s" % path)
+            return
+        cutoff = time.time() - days * 86400
+        removed = 0
+        for item in sorted(path.iterdir()):
+            if item.is_symlink() or not item.is_dir():
+                continue
+            try:
+                if item.stat().st_mtime >= cutoff:
+                    continue
+                shutil.rmtree(item)
+                removed += 1
+                print("removed: %s" % item)
+            except OSError as exc:
+                self.warn("prune-runs", "cannot remove %s (%s)" % (item, exc))
+                return
+        self.ok(
+            "prune-runs",
+            "removed %d test run dir(s) older than %d day(s)" % (removed, days),
         )
 
     def check_artifacts(self) -> None:
@@ -285,6 +330,46 @@ class Doctor:
         else:
             self.warn("artifacts", "no baseline/plan/ledger/tier1 yet")
 
+    def check_claude_rules(self) -> None:
+        path = self.root / "CLAUDE.md"
+        if not path.is_file():
+            self.warn(
+                "claude-rules",
+                "missing CLAUDE.md; merge templates/CLAUDE.snippet.md",
+            )
+            return
+        try:
+            text = path.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError as exc:
+            self.warn("claude-rules", "cannot read %s (%s)" % (path, exc))
+            return
+        missing = [name for name in CLAUDE_TRIGGERS if name not in text]
+        if missing:
+            self.warn(
+                "claude-rules",
+                "CLAUDE.md missing workflow triggers: %s; merge templates/CLAUDE.snippet.md"
+                % ", ".join(missing),
+            )
+        else:
+            self.ok("claude-rules", "CLAUDE.md mentions workflow triggers")
+
+    def check_test_runs(self) -> None:
+        path = self.workspace / "test-runs"
+        if not path.is_dir():
+            return
+        runs = [
+            item
+            for item in path.iterdir()
+            if item.is_dir() and not item.is_symlink()
+        ]
+        if len(runs) > 20:
+            self.warn(
+                "test-runs.volume",
+                "%d run dir(s); consider --prune-runs 30" % len(runs),
+            )
+        else:
+            self.ok("test-runs.volume", "%d run dir(s)" % len(runs))
+
     def run(self) -> str:
         self.check_python()
         self.check_bash()
@@ -298,6 +383,8 @@ class Doctor:
         self.check_logs()
         self.check_log_volume()
         self.check_artifacts()
+        self.check_claude_rules()
+        self.check_test_runs()
         return self.result()
 
 
@@ -316,7 +403,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--prune-logs",
         type=int,
         metavar="DAYS",
-        help="delete .log/.md/.json files under logs/ older than DAYS",
+        help="delete .log/.md/.json files and run dirs under logs/ older than DAYS",
+    )
+    parser.add_argument(
+        "--prune-runs",
+        type=int,
+        metavar="DAYS",
+        help="delete test-runs/ run directories older than DAYS",
     )
     parser.add_argument("--json-out", help="write machine-readable results")
     return parser
@@ -334,10 +427,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.prune_logs is not None and args.prune_logs < 1:
         print("--prune-logs must be at least 1", file=sys.stderr)
         return EXIT_USAGE
+    if args.prune_runs is not None and args.prune_runs < 1:
+        print("--prune-runs must be at least 1", file=sys.stderr)
+        return EXIT_USAGE
 
     doctor = Doctor(root, workspace, args.strict)
     if args.prune_logs is not None:
         doctor.prune_logs(args.prune_logs)
+    if args.prune_runs is not None:
+        doctor.prune_runs(args.prune_runs)
     status = doctor.run()
     for item in doctor.checks:
         print("[%s] %s: %s" % (item["status"], item["id"], item["message"]))
