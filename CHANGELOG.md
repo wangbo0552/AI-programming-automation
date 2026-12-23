@@ -2,10 +2,19 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## 0.11.1 - 2026-12-23
 
 ### Fixed
 
+- `scripts/session_status.py` SessionStart hook failed with
+  `UnicodeEncodeError: 'gbk' codec can't encode character '\ufffd'` on Windows
+  when the project had non-ASCII workspace artifacts. The hook forced UTF-8
+  decoding on the `flow_check.py --status` child while Windows piped stdout
+  defaults to the ANSI code page (GBK), turning GBK bytes into U+FFFD that the
+  GBK stdout could not encode back. The hook now reconfigures its own stdio to
+  UTF-8 and runs the child with `PYTHONIOENCODING=utf-8`/`PYTHONUTF8=1`.
+- Tests: `HookTest` no longer injects `PYTHONIOENCODING=utf-8`, and a GBK-stdio
+  case pins Chinese status output.
 - `verify.sh auto` no longer fails open. Routed paths are the union of
   committed branch changes since `merge-base(AUTO_BASE, HEAD)`, uncommitted
   tracked changes and untracked non-ignored files. Previously an uncommitted
@@ -41,6 +50,7 @@ All notable changes to this project are documented here.
 - Tests: `RuleOwnershipTest` enforces the router-only snippet budget (<= 50
   lines, <= 3500 bytes), long-form doc budgets, the ownership table, links to
   owning skills and the absence of copied rule parameters in non-owner docs.
+- Version 0.11.1.
 
 ## 0.11.0 - 2026-12-22
 
