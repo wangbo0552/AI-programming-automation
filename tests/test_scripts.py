@@ -758,9 +758,12 @@ class HookTest(unittest.TestCase):
         )
         self.script = ROOT / "scripts" / "session_status.py"
 
-    def run_hook(self, cwd):
+    def run_hook(self, cwd, extra_env=None):
         full_env = os.environ.copy()
-        full_env.setdefault("PYTHONIOENCODING", "utf-8")
+        for name in ("PYTHONIOENCODING", "PYTHONUTF8"):
+            full_env.pop(name, None)
+        if extra_env:
+            full_env.update(extra_env)
         return subprocess.run(
             [PYTHON, str(self.script)],
             cwd=str(self.root),
@@ -797,6 +800,18 @@ class HookTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("[ai-workflow]", result.stdout)
         self.assertIn("tier: 1", result.stdout)
+
+    def test_prints_chinese_status_under_gbk_stdio(self):
+        (self.work / "plan.md").write_text(
+            "---\nschema: 1\nartifact: plan\ntier: 2\n---\n\n"
+            "# Plan\n\n"
+            "## Manual acceptance\n\n"
+            "- [ ] 引用图片/记录删除弹窗出现“Delete source files”勾选项\n",
+            encoding="utf-8",
+        )
+        result = self.run_hook(self.root, extra_env={"PYTHONIOENCODING": "gbk"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("引用图片/记录删除弹窗出现“Delete source files”勾选项", result.stdout)
 
 
 class InitWorkspaceTest(unittest.TestCase):
