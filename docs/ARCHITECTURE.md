@@ -4,7 +4,8 @@ The plugin has three layers. The boundary between them is the reason the
 workflow stays testable instead of becoming one large prompt.
 
 ```text
-policy        skills/ + docs/ + templates/CLAUDE.snippet.md
+policy        skills/*/SKILL.md (authoritative rules) + router-only
+              templates/CLAUDE.snippet.md
               what to do, which gate applies, when to hand off
                           │
                           ▼
@@ -73,9 +74,34 @@ strongly, but it would also churn every copy path, test and README. The current
 compromise is an explicit core/adapter table and a documented contract; revisit
 the split if the script count grows or a second platform adapter is added.
 
+## Rule ownership
+
+The policy layer has one authoritative home per rule:
+
+- **Operative rules** (what the agent must do, and when) live in the owning
+  `skills/*/SKILL.md` only. The four method skills own technique-level
+  discipline; the four workflow skills own phases, artifacts and gates.
+- `templates/CLAUDE.snippet.md` is the always-loaded **router**: precedence,
+  one row per skill, and the few non-negotiables that must hold even when no
+  skill is loaded. It has a hard size budget and must not copy rule bodies.
+- `README.md` (overview), `docs/METHODOLOGY.md` (rationale, diagrams,
+  anti-patterns) and `docs/TESTING.md` (Windows/Qt technical appendix) are
+  non-normative. They link to the owning skill instead of restating its rules.
+- **Machine contracts** (exit codes, vocabulary, failure classes, artifact
+  schemas, JSON fields) live in [`CONTRACTS.md`](CONTRACTS.md) and in the
+  scripts/tests that implement them. The ownership table is
+  [`CONTRACTS.md`](CONTRACTS.md) section 7.
+
+This split is what keeps an always-loaded context small: a consumer project
+pays for the router on every session and loads a skill's full rules only when
+that skill triggers.
+
 ## Change policy
 
-Shared constants (exit codes, tiers, levels, failure classes, artifact labels,
-JSON fields) live in [`CONTRACTS.md`](CONTRACTS.md). A change to one of them
-must update the contract, the script and its tests, the skills, the templates
-and the CHANGELOG in the same commit.
+- Changing an operative rule: edit only its owner plus the tests that pin it.
+- Changing a shared constant (exit code, tier/level name, failure class,
+  artifact label, JSON field): update [`CONTRACTS.md`](CONTRACTS.md), the
+  script and its tests, the affected skills/templates, and the CHANGELOG.
+- Do not add a second copy of a rule to README, METHODOLOGY, TESTING or the
+  CLAUDE snippet. `RuleOwnershipTest` enforces the snippet budget, the
+  documentation budgets and the ownership table.

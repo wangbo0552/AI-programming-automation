@@ -6,14 +6,10 @@ tier: 1
 
 # Tier 1 change — `<short title>`
 
-Use this file when the change fits one session and is revertible, with no
-irreversible change to persisted data/format, public contract or concurrency
-semantics. Cross-module additive wiring is allowed. Do not create
-`baseline.md`, `plan.md` or `ledger.md` for Tier 1.
-
-If any risk flag is `yes`, fill the `## Review` section and run a focused
-review of this diff; a failure-path test is required. A risk-flagged Tier 1
-change is still Tier 1, not Tier 2.
+Use this file only for a Tier 1 change as defined by the `ai-feature-flow`
+skill; do not create `baseline.md`, `plan.md` or `ledger.md` for it. Risk flags
+and their review requirements are owned by that skill. Whenever a risk flag
+below is `yes`, fill the `## Review` section.
 
 ## Change
 

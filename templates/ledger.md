@@ -9,11 +9,11 @@ Keep this file under `<repo>/.claude/ai/ledger.md`. It is the only recovery
 source after a session restart or compaction.
 
 `flow_check.py --phase delivery` reads `## Review provenance` and
-`## Review findings`; keep the bullet labels and table columns. Record both
-models; a different reviewer model is recommended when available but not
-required. Every finding must be verified before delivery. `--check-git`
-verifies commit hashes; `--check-review` reads the reviewer transcript and
-verifies it matches the recorded reviewer model.
+`## Review findings`; keep the bullet labels and table columns. Review
+independence, finding verification and provenance rules are owned by the
+`ai-risk-review` skill. `--check-git` verifies commit hashes; `--check-review`
+reads the reviewer transcript and verifies it matches the recorded reviewer
+model.
 
 ## Tasks
 

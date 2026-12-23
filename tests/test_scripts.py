@@ -221,6 +221,13 @@ class VerifyShTest(unittest.TestCase):
             config_text or self._auto_config(), encoding="utf-8"
         )
         self.commit_all()
+        # A real repository has a fetched baseline ref; the old tests only
+        # passed by accident because AUTO_BASE was never resolved.
+        ref = run(
+            ["git", "update-ref", "refs/remotes/origin/main", "HEAD"],
+            self.root,
+        )
+        self.assertEqual(ref.returncode, 0, ref.stderr)
 
     def test_auto_routes_library_only(self):
         self._prepare_auto_repo()
@@ -260,6 +267,54 @@ class VerifyShTest(unittest.TestCase):
         result = run(["bash", str(self.script), "auto"], self.root)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("path prefixes not configured", result.stdout)
+        summary = self.summary_text(result)
+        self.assertIn("## lib", summary)
+        self.assertIn("## app", summary)
+
+    def test_auto_keeps_committed_change_when_docs_are_dirty(self):
+        self._prepare_auto_repo()
+        branch = run(["git", "checkout", "-q", "-b", "feature"], self.root)
+        self.assertEqual(branch.returncode, 0, branch.stderr)
+        (self.root / "apparatus" / "a.cpp").write_text("v2\n", encoding="utf-8")
+        added = run(["git", "add", "apparatus/a.cpp"], self.root)
+        self.assertEqual(added.returncode, 0, added.stderr)
+        committed = run(
+            ["git", "commit", "-q", "-m", "source change"], self.root
+        )
+        self.assertEqual(
+            committed.returncode, 0, committed.stdout + committed.stderr
+        )
+        # An uncommitted docs edit must not mask the committed source change.
+        (self.root / "README.md").write_text("# demo v2\n", encoding="utf-8")
+        result = run(["bash", str(self.script), "auto"], self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("no build-affecting changes", result.stdout)
+        summary = self.summary_text(result)
+        self.assertIn("## lib", summary)
+        self.assertNotIn("## app", summary)
+
+    def test_auto_sees_untracked_source_file(self):
+        self._prepare_auto_repo()
+        (self.root / "apparatus" / "new_feature.cpp").write_text(
+            "v1\n", encoding="utf-8"
+        )
+        result = run(["bash", str(self.script), "auto"], self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("no build-affecting changes", result.stdout)
+        summary = self.summary_text(result)
+        self.assertIn("## lib", summary)
+        self.assertNotIn("## app", summary)
+
+    def test_auto_falls_back_to_full_when_base_ref_is_missing(self):
+        self._prepare_auto_repo()
+        removed = run(
+            ["git", "update-ref", "-d", "refs/remotes/origin/main"], self.root
+        )
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        result = run(["bash", str(self.script), "auto"], self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("cannot resolve AUTO_BASE origin/main", result.stdout)
+        self.assertNotIn("no build-affecting changes", result.stdout)
         summary = self.summary_text(result)
         self.assertIn("## lib", summary)
         self.assertIn("## app", summary)
@@ -3068,6 +3123,132 @@ class DocsConsistencyTest(unittest.TestCase):
             text = (ROOT / name).read_text(encoding="utf-8")
             self.assertNotIn("模型必须不同", text, name)
             self.assertNotIn("models must differ", text.lower(), name)
+
+
+class RuleOwnershipTest(unittest.TestCase):
+    """Rules are written once, in the owning skill.
+
+    The always-loaded snippet is a router with a hard budget; long-form docs
+    explain and link instead of restating operative parameters. These tests
+    fail when a rule body is copied back into a non-owner file.
+    """
+
+    SKILLS = (
+        "ai-feature-flow",
+        "ai-test-flow",
+        "ai-verify",
+        "ai-risk-review",
+        "ai-brainstorm",
+        "ai-tdd",
+        "ai-debug",
+        "ai-subagent-dev",
+    )
+    NON_OWNER_DOCS = (
+        "templates/CLAUDE.snippet.md",
+        "README.md",
+        "docs/METHODOLOGY.md",
+        "docs/TESTING.md",
+    )
+    # Detailed operative parameters that belong to a skill (or to CONTRACTS
+    # for machine vocabulary). Their presence in a non-owner doc means a
+    # second copy of the rule has started to grow.
+    OWNED_RULE_DETAILS = (
+        "$60",
+        "≤300",
+        "150k",
+        "≤20",
+        "≤ 20",
+        "≤15",
+        "≤ 15",
+        "15 findings",
+        "15 条",
+        "max 3 rounds",
+        "最多 3 轮",
+        "10 minutes",
+        "10 分钟",
+        "2 falsified",
+        "2 个假设",
+        "commit-sized",
+        "≤150",
+        "≤400",
+        "every 3–4",
+        "every 3-4",
+        "每 3~4",
+        "3~4 个任务",
+        "3–4 tasks",
+    )
+
+    def read(self, name):
+        return (ROOT / name).read_text(encoding="utf-8")
+
+    def test_snippet_is_router_only_within_budget(self):
+        text = self.read("templates/CLAUDE.snippet.md")
+        self.assertLessEqual(len(text.splitlines()), 50)
+        self.assertLessEqual(len(text.encode("utf-8")), 3500)
+        self.assertIn("## Routing", text)
+        self.assertIn("## Non-negotiables", text)
+        self.assertIn("owning skill", text)
+        for name in self.SKILLS:
+            self.assertIn(name, text)
+
+    def test_long_form_docs_stay_within_budget(self):
+        budgets = {
+            "README.md": (250, 18000),
+            "docs/METHODOLOGY.md": (210, 12500),
+            "docs/TESTING.md": (120, 8000),
+            "docs/ARCHITECTURE.md": (130, 8000),
+        }
+        for name, (max_lines, max_bytes) in budgets.items():
+            text = self.read(name)
+            self.assertLessEqual(
+                len(text.splitlines()), max_lines, "%s is over its line budget" % name
+            )
+            self.assertLessEqual(
+                len(text.encode("utf-8")),
+                max_bytes,
+                "%s is over its byte budget" % name,
+            )
+
+    def test_non_owner_docs_do_not_copy_rule_bodies(self):
+        for name in self.NON_OWNER_DOCS:
+            text = self.read(name)
+            for detail in self.OWNED_RULE_DETAILS:
+                self.assertNotIn(
+                    detail,
+                    text,
+                    "%s copies rule detail %r; link to the owning skill instead"
+                    % (name, detail),
+                )
+
+    def test_ownership_table_lists_every_owner(self):
+        contracts = self.read("docs/CONTRACTS.md")
+        start = contracts.index("## 7. Rule ownership")
+        end = contracts.index("## 8. Change policy")
+        section = contracts[start:end]
+        owners = ["skills/%s/SKILL.md" % name for name in self.SKILLS] + [
+            "templates/CLAUDE.snippet.md",
+            "docs/CONTRACTS.md",
+            "docs/REFERENCE.md",
+            "docs/TESTING.md",
+            "docs/METHODOLOGY.md",
+            "README.md",
+            "templates/baseline.md",
+        ]
+        for owner in owners:
+            self.assertIn(owner, section)
+            self.assertTrue((ROOT / owner).is_file(), owner)
+
+    def test_non_owner_docs_link_to_owning_skills(self):
+        readme = self.read("README.md")
+        methodology = self.read("docs/METHODOLOGY.md")
+        testing = self.read("docs/TESTING.md")
+        for name in self.SKILLS:
+            link = "skills/%s/SKILL.md" % name
+            self.assertIn(link, readme)
+            self.assertIn(link, methodology)
+        self.assertIn("skills/ai-test-flow/SKILL.md", testing)
+        self.assertIn("CONTRACTS.md", testing)
+        self.assertIn("REFERENCE.md", testing)
 
 
 if __name__ == "__main__":

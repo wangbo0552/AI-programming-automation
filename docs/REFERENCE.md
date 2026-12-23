@@ -30,7 +30,7 @@ Command-line and output reference. Shared constants and artifact fields are in
 |---|---|---|
 | `WORKFLOW_ENV` | `verify.sh` | alternate `workflow.env` path |
 | `AUTO_LIB_PATHS` / `AUTO_APP_PATHS` / `AUTO_TEST_PATHS` | `verify.sh auto` | space-separated path prefixes for automatic mode routing |
-| `AUTO_BASE` | `verify.sh auto` | merge-base ref used when the working tree has no uncommitted diff (default `origin/main`) |
+| `AUTO_BASE` | `verify.sh auto` | baseline ref for committed branch changes; `auto` diffs `merge-base(AUTO_BASE, HEAD)..HEAD` (default `origin/main`). If it cannot be resolved, `auto` falls back to `full` |
 | `CLANG_FORMAT` | `format_changed.py` | clang-format executable |
 | `TEST_CASES_REGEX` / `TEST_ASSERTIONS_REGEX` | `verify.sh` | one capture group each, for JSON counts |
 | `TEST_RESULT_REGEX` | `verify.sh` | lines printed after a test step |
@@ -79,7 +79,14 @@ Tier 2 delivery also summarizes `behavior_diff.py` flags using
 
 `verify.sh` stores step logs per run under `.claude/ai/logs/<stamp>/` so
 earlier summaries keep valid log paths; summaries and step TSVs stay at the
-`logs/` root. `auto` mode routes by changed paths (`AUTO_LIB_PATHS`,
-`AUTO_APP_PATHS`, `AUTO_TEST_PATHS`) and falls back to `full` when unset.
+`logs/` root. `auto` mode routes by the union of three path sets: committed
+changes since the merge-base with `AUTO_BASE` (default `origin/main`),
+uncommitted tracked changes, and untracked non-ignored files. An uncommitted
+docs edit therefore cannot hide committed source changes, and a new file that
+is not yet staged still counts. Paths are classified with `AUTO_LIB_PATHS`,
+`AUTO_APP_PATHS` and `AUTO_TEST_PATHS`; only `docs/*`, `*.md` and `.claude/*`
+changes yield SKIP. `auto` falls back to `full` when no prefix is configured
+or when `AUTO_BASE` cannot be resolved (missing ref, unfetched remote, not a
+git repository); it never reports "no build-affecting changes" in that case.
 When a working tree has source changes but test cases/assertions did not grow
 relative to the previous run, `verify.sh` prints a `note:` reminder.

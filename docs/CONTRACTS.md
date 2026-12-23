@@ -1,9 +1,16 @@
 # Contracts
 
-This file is the maintainers' single source of truth for the interfaces shared
-by the skills, the scripts and the artifact templates. Skills remain
-self-contained at trigger time, but every shared constant below must match
-this file; update the contract, the code and the skills in one change.
+This file is the maintainers' single source of truth for the **machine
+contracts** shared by the skills, the scripts and the artifact templates:
+exit codes, shared vocabulary, failure classes, artifact schemas and JSON
+fields. Skills remain self-contained at trigger time, but every shared constant
+below must match this file; update the contract, the code and the tests in one
+change.
+
+Operative workflow rules (what the agent must do, and when) are a different
+kind of contract. Each one is written once, in its owning `SKILL.md`; see
+[section 7](#7-rule-ownership-single-source). This file only names the shared
+vocabulary those rules use.
 
 Schema version: **1**. A breaking change to an artifact format bumps it.
 
@@ -24,43 +31,21 @@ means SKIP or BLOCKED, as noted per tool. Consumers that need to distinguish
 alone. `flow_check.py --status` always exits 0 when the workspace is readable;
 it is a status command, not a gate.
 
-## 2. Risk tiers and test levels
+## 2. Risk tiers and test levels (shared vocabulary)
 
-Feature risk (`ai-feature-flow`):
+This section fixes the names only. Criteria, decision order, process, review
+cadence and examples are rules owned by the skills; this file does not restate
+them.
 
-| Tier | Criteria | Process |
-|---|---|---|
-| Tier 0 | Q&A, code lookup, behavior-neutral one-line edit | direct |
-| Tier 1 | one session, revertible, no irreversible change to persisted data/format, public contract or concurrency semantics; cross-module additive wiring is allowed | inline + targeted verification, `tier1.md` |
-| Tier 1 (risk flag) | Tier 1 scale and revertible, but touches data/concurrency/contract/security | `tier1.md` + focused review + failure-path test; no baseline/plan/ledger |
-| Tier 2 | irreversible data/format/contract/concurrency change, or multi-session / unreviewable diff, or whole-branch final review | baseline → plan → implementation → review → audit → delivery |
-
-`Tier 1 (risk flag)` is not a fourth tier; it is Tier 1 with a focused review.
-
-Task risk flags:
-
-| Flag | Trigger |
-|---|---|
-| `data` | deletion, overwrite, recovery, migration, transaction, persistence |
-| `concurrency` | lock scope/order, cross-thread work, atomics |
-| `contract` | public API, error codes, serialization, config schema, old-data compatibility |
-| `security` | paths, permissions, external references |
-
-A flagged task is reviewed individually and needs a failure-path test; unflagged
-tasks are batch-reviewed every 3–4 tasks. "More than 4 tasks" is a warning for
-multi-session work, not a hard trigger; the hard trigger is "cannot finish and
-self-verify in one session".
-
-Test depth (`ai-test-flow`):
-
-| Level | Criteria | Output |
-|---|---|---|
-| L0 | smoke: launch, login, main page, key controls | screenshot + smoke result |
-| L1 | targeted: one module/fixture, happy path + one failure path | cases + evidence |
-| L2 | full E2E: multi-module, real data, round-trip, failure/recovery | plan + preflight + report + cleanup |
-
-`Tier 0/1/2` and `L0/L1/L2` are different scales. Never write `T0/T1/T2` for
-test depth.
+- Feature risk vocabulary (`ai-feature-flow`): `Tier 0`, `Tier 1`,
+  `Tier 1 (risk flag)`, `Tier 2`. "Tier 1 (risk flag)" is not a fourth tier;
+  it is Tier 1 with a focused review. Task risk flags are `data`,
+  `concurrency`, `contract` and `security`. "More than 4 tasks" is only a
+  warning for multi-session work; the hard trigger is that one session cannot
+  finish and self-verify the change.
+- Test depth vocabulary (`ai-test-flow`): `L0` smoke, `L1` targeted, `L2`
+  full E2E. `Tier 0/1/2` measures change risk and `L0/L1/L2` measures test
+  depth; they are different scales. Never write `T0/T1/T2` for test depth.
 
 ## 3. Test failure classification
 
@@ -223,13 +208,52 @@ Method-skill handoffs:
   replace the `ai-risk-review` whole-branch final review; the reviewer
   model/session and transcript go into `ledger.md` `## Review provenance`.
 
-## 7. Change policy
+## 7. Rule ownership (single source)
 
-When changing a shared constant (exit code, tier, level, classification,
-artifact label, JSON field):
+Operative rules are written once, in the file that owns them. Every other file
+routes to the owner, links to it, or shows an example; it does not restate the
+rule. If you need to change a rule, change only the owner and the tests that
+pin it. `README.md`, `docs/METHODOLOGY.md`, `docs/TESTING.md` and
+`templates/CLAUDE.snippet.md` are never authoritative for a rule owned by a
+skill.
 
-1. Update this file.
-2. Update the script and its tests.
-3. Update the affected skills and the templates that mention it.
-4. Update `templates/CLAUDE.snippet.md`, README and CHANGELOG.
-5. Run `bash scripts/check.sh`; contract and template tests must pass.
+| Rule domain | Single owner |
+|---|---|
+| Always-on routing, precedence and non-negotiables | `templates/CLAUDE.snippet.md` (router only, at most 50 lines) |
+| Feature tiers, task risk flags, phases, review cadence, session budget, feature delivery gates | `skills/ai-feature-flow/SKILL.md` |
+| Test levels, test phases, sandbox, failure classification, defect loop, test evidence | `skills/ai-test-flow/SKILL.md` |
+| Verification modes, evidence gate, verify.sh usage rules | `skills/ai-verify/SKILL.md` |
+| Review independence, scope, budget, checklist, finding format, delta re-review | `skills/ai-risk-review/SKILL.md` |
+| Product decision clarification and decision record | `skills/ai-brainstorm/SKILL.md` |
+| Red-green-refactor and test-quality discipline | `skills/ai-tdd/SKILL.md` (+ `references/`) |
+| Root-cause debugging, runtime evidence for UI symptoms, timebox | `skills/ai-debug/SKILL.md` (+ `references/`) |
+| Subagent task loop, fix rounds, whole-branch handoff | `skills/ai-subagent-dev/SKILL.md` (+ `prompts/`) |
+| Exit codes, vocabulary, failure classes, artifact schemas, JSON fields | `docs/CONTRACTS.md` + scripts + tests |
+| CLI flags, environment variables, JSON shapes | `docs/REFERENCE.md` |
+| Artifact section layout | `templates/baseline.md`, `plan.md`, `ledger.md`, `tier1.md` + `flow_check.py` |
+| Windows UIA, preflight and Qt environment notes | `docs/TESTING.md` (technical appendix, non-normative) |
+| Rationale, diagrams, anti-patterns, adoption | `docs/METHODOLOGY.md` (non-normative) |
+| Overview, install, quick start | `README.md` (non-normative) |
+| Derived copies: reviewer/subagent prompts, eval prompts and grader criteria | `templates/review-brief.md`, `skills/ai-subagent-dev/prompts/`, `evals/skill-routing/` — test oracles and instantiated prompts; they must be updated in the same change as their owner |
+
+`RuleOwnershipTest` in `tests/test_scripts.py` enforces the router-only snippet
+budget, the documentation budgets and the absence of copied rule bodies in
+non-owner docs.
+
+## 8. Change policy
+
+Classify the change before editing:
+
+- **Operative rule** (what the agent must do): edit only its owner in the
+  table above, plus the tests that pin it. Do not copy the new wording into
+  README, METHODOLOGY, TESTING or the CLAUDE snippet; link to the owner. If a
+  pointer or summary became wrong, fix the pointer, not a second copy.
+- **Shared constant or artifact field** (exit code, tier/level name,
+  classification, artifact label, JSON field, schema): update this file, the
+  script and its tests, the affected skills/templates, and CHANGELOG.
+- **CLI flag or environment variable**: update `docs/REFERENCE.md`, the script,
+  its tests and CHANGELOG; if it changes routing behavior, update the owning
+  skill (`ai-verify` for `verify.sh`).
+
+Then run `bash scripts/check.sh`; contract, template and rule-ownership tests
+must pass.
