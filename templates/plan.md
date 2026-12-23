@@ -46,8 +46,8 @@ deviations.
 
 Each task starts with a failing test and ends with targeted evidence. Prefix a
 task name with `[data]`, `[concurrency]`, `[contract]` or `[security]` when it
-carries that risk flag. Flagged tasks are reviewed individually and need a
-failure-path test; the rest are batch-reviewed every 3–4 tasks.
+carries that risk flag. Review cadence and failure-path requirements are
+defined by the `ai-feature-flow` skill.
 
 ## Risks
 

@@ -2,6 +2,46 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### Fixed
+
+- `verify.sh auto` no longer fails open. Routed paths are the union of
+  committed branch changes since `merge-base(AUTO_BASE, HEAD)`, uncommitted
+  tracked changes and untracked non-ignored files. Previously an uncommitted
+  docs edit hid committed source changes, a new source file that was not yet
+  `git add`ed was invisible, and a missing `AUTO_BASE` ref (no `origin/main`,
+  unfetched remote, non-git directory) silently printed "no build-affecting
+  changes" and returned SKIP. An unresolvable `AUTO_BASE` now prints
+  `cannot resolve AUTO_BASE ...; running full` and runs the full suite.
+  `run_full_checks` replaces three duplicated full-run blocks.
+- Tests: `VerifyShTest` fixtures now create a real `origin/main` ref, and new
+  cases cover a committed source change behind a dirty docs file, an untracked
+  new source file, and a missing baseline ref falling back to `full`.
+
+### Changed
+
+- Rules are single-sourced. Operative rules live only in their owning
+  `skills/*/SKILL.md`; the ownership table and change policy are in
+  `docs/CONTRACTS.md` sections 7 and 8 and `docs/ARCHITECTURE.md`.
+- `templates/CLAUDE.snippet.md` slimmed from 108 lines / 12.0 KB to 48 lines /
+  2.6 KB: always-on routing table, non-negotiables and pointers only; detailed
+  tiering, review cadence, budgets and commands were removed and are loaded
+  with the owning skill instead.
+- `README.md` (408 -> 227 lines), `docs/METHODOLOGY.md` (267 -> 195 lines)
+  and `docs/TESTING.md` (214 -> 109 lines) now give overviews, rationale and
+  environment notes that link to the owning skill instead of restating its
+  rules. `docs/TESTING.md` is explicitly the technical appendix of
+  `ai-test-flow`.
+- `docs/CONTRACTS.md` section 2 keeps only the shared tier/level vocabulary;
+  `templates/plan.md`, `tier1.md` and `ledger.md` point to the owning skills
+  for review cadence, review requirements and finding verification.
+- `ai-verify`, `docs/REFERENCE.md`, `templates/workflow.env.example` and
+  README describe the fixed `auto` routing behavior.
+- Tests: `RuleOwnershipTest` enforces the router-only snippet budget (<= 50
+  lines, <= 3500 bytes), long-form doc budgets, the ownership table, links to
+  owning skills and the absence of copied rule parameters in non-owner docs.
+
 ## 0.11.0 - 2026-12-22
 
 ### Added

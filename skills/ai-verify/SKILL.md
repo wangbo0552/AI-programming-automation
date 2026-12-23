@@ -22,7 +22,7 @@ bash .claude/ai/verify.sh gui
 bash .claude/ai/verify.sh auto
 ```
 
-按改动面选模式：只改库代码用 `lib`，只改测试用 `quick`/`run`，改到应用层用 `full`；`auto` 会按 `git diff --name-only`（无未提交改动时用与 `AUTO_BASE`/`origin/main` 的 merge-base 差异）和 `workflow.env` 中配置的 `AUTO_LIB_PATHS` / `AUTO_APP_PATHS` 路由，只改文档/配置时返回 SKIP。两个路径变量都未配置时 `auto` 回退为 `full`。不要把同一改动重复跑多次 `full`。
+按改动面选模式：只改库代码用 `lib`，只改测试用 `quick`/`run`，改到应用层用 `full`；`auto` 按三类路径的并集路由：与 `AUTO_BASE`（默认 `origin/main`）merge-base 以来的已提交改动、未提交的已跟踪改动、未跟踪的新文件；分类用 `workflow.env` 中配置的 `AUTO_LIB_PATHS` / `AUTO_APP_PATHS` / `AUTO_TEST_PATHS`。只有改动全部落在 `docs/*`、`*.md`、`.claude/*` 时才返回 SKIP。三个路径变量都未配置，或 `AUTO_BASE` 无法解析（未 fetch、无该引用、非 git 仓库）时一律回退 `full`，不得把无法解析当成"没有改动"。不要把同一改动重复跑多次 `full`。
 
 如果项目已有等价入口，直接使用项目命令，不要为了插件改构建体系。
 

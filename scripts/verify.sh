@@ -222,19 +222,27 @@ with open(out, "w", encoding="utf-8") as handle:
 PY
 }
 
+# Print every path whose change can affect the build: committed branch changes
+# since the merge-base with AUTO_BASE, uncommitted tracked changes and
+# untracked (non-ignored) files. The three sources are unioned on purpose: an
+# uncommitted docs edit must not hide committed source changes, and a new file
+# that has not been staged yet is still a change. Returns non-zero when the
+# baseline ref cannot be resolved so the caller can fail safe to a full run.
 changed_files()
 {
-    local files=""
-    files="$(git -C "$ROOT" diff --name-only HEAD -- 2>/dev/null)"
-    if [ -z "$files" ]; then
-        local base="${AUTO_BASE:-origin/main}"
-        local merge_base=""
-        merge_base="$(git -C "$ROOT" merge-base "$base" HEAD 2>/dev/null)"
-        if [ -n "$merge_base" ]; then
-            files="$(git -C "$ROOT" diff --name-only "$merge_base"..HEAD -- 2>/dev/null)"
-        fi
+    local base="${AUTO_BASE:-origin/main}"
+    local merge_base=""
+    local committed=""
+    local worktree=""
+    local untracked=""
+    merge_base="$(git -C "$ROOT" merge-base "$base" HEAD 2>/dev/null)"
+    if [ -z "$merge_base" ]; then
+        return 1
     fi
-    printf '%s' "$files"
+    committed="$(git -C "$ROOT" -c core.quotepath=false diff --name-only "$merge_base"..HEAD -- 2>/dev/null)"
+    worktree="$(git -C "$ROOT" -c core.quotepath=false diff --name-only HEAD -- 2>/dev/null)"
+    untracked="$(git -C "$ROOT" -c core.quotepath=false ls-files --others --exclude-standard 2>/dev/null)"
+    printf '%s\n%s\n%s\n' "$committed" "$worktree" "$untracked" | sort -u
 }
 
 path_matches()
@@ -452,12 +460,17 @@ run_tests()
     fi
 }
 
+run_full_checks()
+{
+    run_cmd lib "${BUILD_LIB_CMD:-}"
+    run_cmd app "${BUILD_APP_CMD:-}"
+    run_cmd tests "${BUILD_TESTS_CMD:-}"
+    run_tests
+}
+
 case "$MODE" in
     full)
-        run_cmd lib "${BUILD_LIB_CMD:-}"
-        run_cmd app "${BUILD_APP_CMD:-}"
-        run_cmd tests "${BUILD_TESTS_CMD:-}"
-        run_tests
+        run_full_checks
         ;;
     quick)
         run_cmd tests "${BUILD_TESTS_CMD:-}"
@@ -480,12 +493,11 @@ case "$MODE" in
     auto)
         if [ -z "${AUTO_LIB_PATHS:-}" ] && [ -z "${AUTO_APP_PATHS:-}" ] && [ -z "${AUTO_TEST_PATHS:-}" ]; then
             printf '[auto] path prefixes not configured; running full\n'
-            run_cmd lib "${BUILD_LIB_CMD:-}"
-            run_cmd app "${BUILD_APP_CMD:-}"
-            run_cmd tests "${BUILD_TESTS_CMD:-}"
-            run_tests
+            run_full_checks
+        elif ! CHANGED="$(changed_files)"; then
+            printf '[auto] cannot resolve AUTO_BASE %s; running full\n' "${AUTO_BASE:-origin/main}"
+            run_full_checks
         else
-            CHANGED="$(changed_files)"
             HAS_APP=0
             HAS_LIB=0
             HAS_TEST=0
@@ -509,10 +521,7 @@ case "$MODE" in
             done <<<"$CHANGED"
             if [ "$HAS_APP" -eq 1 ] || [ "$HAS_OTHER" -eq 1 ]; then
                 printf '[auto] app/other paths changed; running full\n'
-                run_cmd lib "${BUILD_LIB_CMD:-}"
-                run_cmd app "${BUILD_APP_CMD:-}"
-                run_cmd tests "${BUILD_TESTS_CMD:-}"
-                run_tests
+                run_full_checks
             elif [ "$HAS_LIB" -eq 1 ]; then
                 printf '[auto] library paths changed; running lib + tests\n'
                 run_cmd lib "${BUILD_LIB_CMD:-}"
