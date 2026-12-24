@@ -1,54 +1,78 @@
 # Agent DAG execution
 
-The optional \`scripts/agent_dag.py\` helper adds deterministic planning and
-Git worktree preparation without changing the existing serial subagent flow.
+The optional scripts/agent_dag.py helper validates a task DAG, calculates
+conservative execution waves and prepares isolated Git worktrees. It does not
+launch agents, merge branches or maintain runtime task state.
 
 ## Plan format
 
-\`\`\`json
-{
-  "tasks": [
-    {"id": "camera", "depends_on": [], "paths": ["src/camera/**"]},
-    {"id": "storage", "depends_on": [], "paths": ["src/storage/**"]},
-    {"id": "integration", "depends_on": ["camera", "storage"],
-     "paths": ["src/app/**"]}
-  ]
-}
-\`\`\`
+Use schema 1:
 
-- \`id\` is a stable task identifier.
-- \`depends_on\` lists prerequisite task IDs.
-- \`paths\` declares the write set. Tasks with overlapping declared paths are
-  serialized conservatively.
-- \`branch\` optionally overrides the default \`agent/<id>\` branch name.
+    {
+      "schema": 1,
+      "tasks": [
+        {"id": "camera", "depends_on": [], "paths": ["src/camera/**"]},
+        {"id": "storage", "depends_on": [], "paths": ["src/storage/**"]},
+        {"id": "integration", "depends_on": ["camera", "storage"],
+         "paths": ["src/app/**"]}
+      ]
+    }
+
+Each task supports:
+
+- id: unique identifier using letters, digits, underscore or hyphen.
+- depends_on: prerequisite task IDs.
+- paths: declared write roots, not read/reference files. Entries are
+  repository-relative paths; trailing /* and /** are accepted. Parent/child
+  roots overlap and are serialized. Comparisons are case-folded for Windows
+  safety.
+- branch: optional local branch name; the default is agent/<id>.
+
+Unsupported glob patterns, absolute paths, parent traversal and unknown fields
+are rejected. A task without paths is treated as having an unknown write set
+and is placed in an exclusive wave.
 
 ## Usage
 
-Preview safe execution waves:
+Preview the execution waves:
 
-\`\`\`bash
-python scripts/agent_dag.py .claude/ai/agent-plan.json
-\`\`\`
+    python .claude/ai/agent_dag.py .claude/ai/agent-plan.json
 
-Prepare one isolated worktree per task:
+Prepare worktrees for the first ready wave from one shared base:
 
-\`\`\`bash
-python scripts/agent_dag.py .claude/ai/agent-plan.json \\
-  --repo . --base HEAD --worktree-root .claude/ai/worktrees
-\`\`\`
+    python .claude/ai/agent_dag.py .claude/ai/agent-plan.json \
+      --repo . --base HEAD --worktree-root .claude/ai/worktrees
 
-The command prints JSON containing ordered waves and worktree paths. It does
-not launch agents, merge branches, delete worktrees, or push branches. The
-caller remains responsible for dispatching one implementer per task, collecting
-reports, running independent reviews, integrating commits, and invoking the
-existing delivery gates.
+Only the first ready wave is created because its tasks are the only group that
+can safely share the supplied base without dependency integration. After that
+wave is implemented, tested, reviewed and integrated, create a dependent task
+from the integrated commit:
 
-## Safety and fallback
+    python .claude/ai/agent_dag.py .claude/ai/agent-plan.json \
+      --repo . --base <integrated-commit> \
+      --worktree-root .claude/ai/worktrees --task integration
 
-Run only from a clean feature branch. Freeze shared interfaces before creating
-parallel tasks. Declare broad paths when ownership is uncertain; overlapping
-paths are serialized. Missing path declarations mean the planner cannot detect
-file conflicts, so tasks without declarations should be treated as potentially
-conflicting by the coordinator. Keep the current serial workflow as the
-fallback for tightly coupled tasks, shared generated files, or unclear write
-sets. Worktree creation uses local Git operations only.
+The primary repository must be clean before worktree creation. A worktree with
+the same task path and branch can be reused. Existing unrelated paths or
+branches are never overwritten. To resume, rerun the same command; inspect the
+existing worktree and its Git status before dispatching an agent.
+
+## Execution and safety boundary
+
+The DAG defines prerequisites and conservative write-set conflicts. It does
+not prove that tasks are semantically independent: the planner cannot infer
+hidden shared state, generated files, build-system coupling or undeclared
+writes. Freeze shared interfaces first and declare broad write roots whenever
+ownership is uncertain.
+
+The coordinator remains responsible for:
+
+1. dispatching one Implementer per prepared worktree;
+2. collecting task reports and verifying each commit;
+3. running independent task review and scoped fix/re-review;
+4. integrating completed prerequisites before preparing dependent tasks;
+5. running branch-level review and the existing delivery gates.
+
+The tool never launches a model, merges branches, deletes worktrees, pushes
+branches or creates pull requests. Keep the serial workflow for tightly
+coupled tasks, unknown write sets or environments without concurrent subagents.
