@@ -61,10 +61,17 @@ def schedule(by_id: dict[str, dict[str, Any]]) -> list[list[str]]:
         claimed: set[str] = set()
         for task_id in ready:
             paths = set(by_id[task_id]["paths"])
+            # An undeclared write set is unknown, therefore serialize it.
+            if not paths and wave:
+                continue
+            if not paths and wave:
+                continue
             if paths & claimed:
                 continue
             wave.append(task_id)
             claimed.update(paths)
+            if not paths:
+                break
         if not wave:
             raise ValueError("unable to form a safe execution wave")
         waves.append(wave)
