@@ -126,7 +126,12 @@ class AgentDagTests(unittest.TestCase):
             second = create_worktree(repo, task, base, worktree_root)
             self.assertEqual(first, second)
             self.assertTrue((first / "README.md").is_file())
-            self.assertIn(str(first), git(repo, "worktree", "list"))
+            worktree_paths = [
+                Path(line[len("worktree "):]).resolve()
+                for line in git(repo, "worktree", "list", "--porcelain").splitlines()
+                if line.startswith("worktree ")
+            ]
+            self.assertIn(first.resolve(), worktree_paths)
 
     def test_worktree_rejects_dirty_primary_repository(self):
         with tempfile.TemporaryDirectory() as tmp:
