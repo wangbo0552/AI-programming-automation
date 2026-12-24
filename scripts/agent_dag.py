@@ -8,7 +8,6 @@ task must be prepared explicitly after its prerequisites have been integrated.
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import json
 import re
 import subprocess
