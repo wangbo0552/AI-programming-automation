@@ -1,5 +1,6 @@
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -170,6 +171,64 @@ class AgentDagTests(unittest.TestCase):
             git(repo, "branch", "agent/camera")
             with self.assertRaisesRegex(ValueError, "branch already exists"):
                 create_worktree(repo, {"id": "camera"}, base, root / "worktrees")
+
+
+    def test_cli_prepares_only_first_ready_wave(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = init_git_repo(root / "repo")
+            base = git(repo, "rev-parse", "HEAD")
+            plan = root / "agent-plan.json"
+            plan.write_text(
+                json.dumps({
+                    "schema": 1,
+                    "tasks": [
+                        {"id": "camera", "paths": ["src/camera/**"]},
+                        {"id": "storage", "paths": ["src/storage/**"]},
+                        {"id": "integration", "depends_on": ["camera", "storage"],
+                         "paths": ["src/app/**"]},
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            script = Path(__file__).resolve().parents[1] / "scripts" / "agent_dag.py"
+            result = subprocess.run(
+                [
+                    sys.executable, str(script), str(plan),
+                    "--repo", str(repo), "--base", base,
+                    "--worktree-root", str(root / "worktrees"),
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            data = json.loads(result.stdout)
+            self.assertEqual(set(data["prepared_tasks"]), {"camera", "storage"})
+            self.assertNotIn("integration", data["worktrees"])
+
+    def test_cli_requires_base_for_worktree_creation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = init_git_repo(root / "repo")
+            plan = root / "agent-plan.json"
+            plan.write_text(
+                json.dumps({"schema": 1, "tasks": [{"id": "camera", "paths": ["src/camera/**"]}]}),
+                encoding="utf-8",
+            )
+            script = Path(__file__).resolve().parents[1] / "scripts" / "agent_dag.py"
+            result = subprocess.run(
+                [
+                    sys.executable, str(script), str(plan),
+                    "--repo", str(repo),
+                    "--worktree-root", str(root / "worktrees"),
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("--base is required", result.stderr)
 
 
 if __name__ == "__main__":
