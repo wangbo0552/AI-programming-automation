@@ -64,8 +64,6 @@ def schedule(by_id: dict[str, dict[str, Any]]) -> list[list[str]]:
             # An undeclared write set is unknown, therefore serialize it.
             if not paths and wave:
                 continue
-            if not paths and wave:
-                continue
             if paths & claimed:
                 continue
             wave.append(task_id)
