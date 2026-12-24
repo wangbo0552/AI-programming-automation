@@ -24,6 +24,8 @@ Command-line and output reference. Shared constants and artifact fields are in
 | `session_metrics.py` | `--root`, `--since`, `--until`, `--out` | 0/2 |
 | `agent_dag.py` | JSON plan, `--repo`, `--base`, `--worktree-root`, `--task` | 0 PASS / 1 FAIL |
 | `agent_runtime.py` | `init`, `status`, `transition`, `heartbeat`, `reconcile`; `--state-dir`, `--plan`, `--task`, `--to`, `--agent-id`, `--reason`, `--commit`, `--lease-seconds` | 0 PASS / 1 FAIL |
+| `agent_coordinator.py run-next` | `--repo`, `--plan`, `--state-dir`, `--adapter-config`, `--brief-dir`, `--worktree-root`, `--base`, `--lease-seconds`, `--timeout-seconds` | 0 dispatched / 1 failure / 3 idle |
+| `agent_coordinator.py complete` | `--repo`, `--state-dir`, `--task`, `--review-record`, `--base` | 0 completed / 1 rejected |
 | `check.sh` | none | 0/1 |
 
 ## Environment variables
@@ -98,3 +100,11 @@ relative to the previous run, `verify.sh` prints a `note:` reminder.
 
 
 The optional agent runtime stores an append-only `events.jsonl` as the source of truth and rebuilds `state.json` as a projection. Initialize from a schema-1 DAG plan, then use explicit transitions. A task becomes READY only after all prerequisites are COMPLETED. Starting requires an agent ID; completion requires a 40-character commit SHA; failure requires a reason. Heartbeats extend a bounded lease, and reconcile marks expired active tasks FAILED (it never silently retries them). The runtime uses an OS-level lock and atomic projection replacement. It does not launch agents, merge commits or dispatch dependent tasks.
+
+
+The optional `agent_coordinator.py` dispatches one worker at a time. A worker
+must create a commit and leave a clean worktree; paths outside its DAG-declared
+write set fail the task. Worker success enters `REVIEWING`, not `COMPLETED`.
+The `complete` command requires an APPROVED schema-1 review record and verifies
+that the reviewed worker commit is contained in the integrated commit and
+that the integrated commit is contained in the selected base.
