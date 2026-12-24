@@ -111,7 +111,8 @@ def validate(tasks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         by_id[task_id] = {
             **task,
             "depends_on": deps,
-            "paths": normalized_paths,
+            "paths": paths,
+            "_normalized_paths": normalized_paths,
         }
     for task_id, task in by_id.items():
         unknown = set(task["depends_on"]) - by_id.keys()
@@ -142,7 +143,7 @@ def schedule(by_id: dict[str, dict[str, Any]]) -> list[list[str]]:
         wave: list[str] = []
         claimed: list[str] = []
         for task_id in ready:
-            paths = by_id[task_id]["paths"]
+            paths = by_id[task_id]["_normalized_paths"]
             # An unknown write set is exclusive: it cannot share a wave.
             if not paths and wave:
                 continue
@@ -249,7 +250,10 @@ def main(argv: list[str] | None = None) -> int:
             "status": "PASS",
             "schema": PLAN_SCHEMA,
             "waves": waves,
-            "tasks": by_id,
+            "tasks": {
+                task_id: {key: value for key, value in task.items() if not key.startswith("_")}
+                for task_id, task in by_id.items()
+            },
         }
         if args.task and not args.worktree_root:
             raise ValueError("--task requires --worktree-root")
