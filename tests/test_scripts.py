@@ -801,6 +801,7 @@ class HookTest(unittest.TestCase):
         self.assertIn("[ai-workflow]", result.stdout)
         self.assertIn("tier: 1", result.stdout)
 
+
     def test_prints_chinese_status_under_gbk_stdio(self):
         (self.work / "plan.md").write_text(
             "---\nschema: 1\nartifact: plan\ntier: 2\n---\n\n"
@@ -846,6 +847,7 @@ class InitWorkspaceTest(unittest.TestCase):
             "doctor.py",
             "uia_to_cases.py",
             "agent_dag.py",
+            "agent_runtime.py",
             "workflow.env",
             "VERSION",
         ):
@@ -2374,6 +2376,7 @@ class DoctorTest(unittest.TestCase):
         "doctor.py",
         "uia_to_cases.py",
         "agent_dag.py",
+        "agent_runtime.py",
     )
 
     def setUp(self):
@@ -2420,6 +2423,12 @@ class DoctorTest(unittest.TestCase):
         result = self.run_doctor()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("script.agent_dag.py", result.stdout)
+
+    def test_missing_agent_runtime_fails(self):
+        (self.work / "agent_runtime.py").unlink()
+        result = self.run_doctor()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("script.agent_runtime.py", result.stdout)
 
     def test_clang_format_env_is_detected(self):
         fake = self.root / ("clang-format.exe" if os.name == "nt" else "clang-format")

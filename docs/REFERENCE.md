@@ -23,6 +23,7 @@ Command-line and output reference. Shared constants and artifact fields are in
 | `format_changed.py` | `--dry-run`, `--all`, `--base` | 0/1/2 |
 | `session_metrics.py` | `--root`, `--since`, `--until`, `--out` | 0/2 |
 | `agent_dag.py` | JSON plan, `--repo`, `--base`, `--worktree-root`, `--task` | 0 PASS / 1 FAIL |
+| `agent_runtime.py` | `init`, `status`, `transition`, `heartbeat`, `reconcile`; `--state-dir`, `--plan`, `--task`, `--to`, `--agent-id`, `--reason`, `--commit`, `--lease-seconds` | 0 PASS / 1 FAIL |
 | `check.sh` | none | 0/1 |
 
 ## Environment variables
@@ -94,3 +95,6 @@ or when `AUTO_BASE` cannot be resolved (missing ref, unfetched remote, not a
 git repository); it never reports "no build-affecting changes" in that case.
 When a working tree has source changes but test cases/assertions did not grow
 relative to the previous run, `verify.sh` prints a `note:` reminder.
+
+
+The optional agent runtime stores an append-only `events.jsonl` as the source of truth and rebuilds `state.json` as a projection. Initialize from a schema-1 DAG plan, then use explicit transitions. A task becomes READY only after all prerequisites are COMPLETED. Starting requires an agent ID; completion requires a 40-character commit SHA; failure requires a reason. Heartbeats extend a bounded lease, and reconcile marks expired active tasks FAILED (it never silently retries them). The runtime uses an OS-level lock and atomic projection replacement. It does not launch agents, merge commits or dispatch dependent tasks.

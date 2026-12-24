@@ -30,6 +30,7 @@ SCRIPTS=(
     doctor.py
     uia_to_cases.py
     agent_dag.py
+    agent_runtime.py
 )
 
 usage()
