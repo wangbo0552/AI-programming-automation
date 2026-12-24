@@ -257,3 +257,32 @@ Classify the change before editing:
 
 Then run `bash scripts/check.sh`; contract, template and rule-ownership tests
 must pass.
+
+## 9. Agent DAG plan and worktree contract
+
+The optional agent_dag.py planner consumes a UTF-8 JSON file with this schema:
+
+    {
+      "schema": 1,
+      "tasks": [
+        {"id": "camera", "depends_on": [], "paths": ["src/camera/**"]},
+        {"id": "storage", "depends_on": [], "paths": ["src/storage/**"]},
+        {"id": "integration", "depends_on": ["camera", "storage"],
+         "paths": ["src/app/**"]}
+      ]
+    }
+
+- The root contains only schema and tasks; schema must equal 1.
+- Each task contains id (unique stable identifier), optional depends_on, optional paths, and optional branch.
+- depends_on must reference existing task IDs and must be acyclic.
+- Each paths entry is a repository-relative write root. A trailing /* or /** is accepted and conservatively treated as the containing directory. Parent/child paths overlap; comparisons are case-folded for Windows safety. Unsupported glob forms, absolute paths and .. traversal are rejected.
+- A task without paths has an unknown write set and is exclusive: it must not share an execution wave with any other task.
+- Waves are scheduling groups, not proof that tasks have been executed or reviewed. A wave may share one base only because declared write sets are disjoint; inaccurate declarations can still cause real conflicts.
+
+Worktree creation rules:
+
+- worktree-root requires an explicit base that resolves to a commit.
+- Without task, the command prepares only the first ready wave from that common base. It does not create downstream task worktrees from stale bases.
+- Use task <id> for a later task only after its prerequisites have been integrated; pass the commit/ref that contains those integrated changes as base. The caller is responsible for verifying dependency integration.
+- The primary repository must be clean before creation. A matching existing worktree path/branch is reused; an unrelated existing path or branch is rejected rather than overwritten.
+- The planner never launches agents, merges branches, commits, pushes, deletes worktrees or resolves merge conflicts. Those actions remain explicit coordinator responsibilities.
