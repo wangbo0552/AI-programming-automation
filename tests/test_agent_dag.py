@@ -82,6 +82,11 @@ class AgentDagTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             validate([{"id": "a"}, {"id": "a"}])
 
+    def test_original_path_case_is_preserved_for_agents(self):
+        tasks = validate([{"id": "a", "paths": ["src/MyCamera/Camera.cpp"]}])
+        self.assertEqual(tasks["a"]["paths"], ["src/MyCamera/Camera.cpp"])
+        self.assertEqual(tasks["a"]["_normalized_paths"], ["src/mycamera/camera.cpp"])
+
     def test_unknown_fields_rejected(self):
         with self.assertRaisesRegex(ValueError, "unknown task fields"):
             validate([{"id": "a", "depens_on": []}])
