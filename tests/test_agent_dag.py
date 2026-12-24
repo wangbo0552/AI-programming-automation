@@ -22,6 +22,10 @@ class AgentDagTests(unittest.TestCase):
         ])
         self.assertEqual(schedule(tasks), [["a"], ["b"]])
 
+    def test_unknown_write_set_is_serialized(self):
+        tasks = validate([{"id": "unknown"}, {"id": "known", "paths": ["src/a.cpp"]}])
+        self.assertEqual(schedule(tasks), [["unknown"], ["known"]])
+
     def test_unknown_dependency_rejected(self):
         with self.assertRaisesRegex(ValueError, "unknown dependencies"):
             validate([{"id": "a", "depends_on": ["missing"]}])
