@@ -57,9 +57,21 @@ description: 用独立上下文的子代理逐任务执行已冻结的实现计�
    - task brief 必须自包含：目标、范围/文件白名单、冻结接口、验收标准、测试与验证命令、失败路径要求、依赖、禁止事项。可从 `plan.md` 任务行和 `templates/port-task-brief.md` 提炼；
    - 在 `ledger.md` 的 `## Tasks` 中写入任务行（状态 `doing`），并记录派发前 `BASE=$(git rev-parse HEAD)`。
 
+## 可选 DAG 并行模式
+
+默认仍使用下方串行任务循环。只有在计划已冻结、任务边界清晰且写入路径可声明时，才可选择 DAG 并行模式：
+
+1. 在 `.claude/ai/agent-plan.json` 声明任务 `id`、`depends_on`、`paths`；`paths` 是任务写入范围，不是参考文件清单。
+2. 运行 `python <plugin-root>/scripts/agent_dag.py .claude/ai/agent-plan.json` 预览执行 wave。脚本只负责依赖校验、拓扑分 wave 和保守冲突串行化，不会启动模型 Agent。
+3. 确认接口已冻结后，可运行 `--repo . --base HEAD --worktree-root .claude/ai/worktrees` 为每个任务准备独立 Git Worktree；每个实现子代理只在自己的 worktree 中工作。
+4. 每个任务仍必须执行本技能的 brief、实现、独立评审、修复复审和账本记录；wave 结束后检查任务报告，再进入下一 wave。
+5. 所有任务完成后仍执行整分支 `ai-risk-review` 和 `ai-verify` / `flow_check.py` 交付门禁。
+
+安全边界：未声明 `paths` 的任务按未知写集处理并单独串行；共享接口、生成文件、构建配置或写入范围重叠的任务不得并行。脚本不会自动合并分支、删除 worktree、推送或创建 PR。若工具不支持真正并发子代理，按 wave 顺序逐个执行，不得声称已并行。
+
 ## 任务循环
 
-一次只派一个实现子代理，避免同一工作区冲突。
+默认串行模式一次只派一个实现子代理，避免同一工作区冲突；DAG 模式仅在上述隔离条件满足时允许同一 wave 的任务并行。
 
 ### 1. 派实现子代理
 
