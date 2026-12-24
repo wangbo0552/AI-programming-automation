@@ -203,8 +203,8 @@ claude plugin eval . --case skill-routing/test-flow --runs 1 --max-cost-usd 2 --
 发布版本：
 
 ```bash
-git tag v0.11.1
-git push origin v0.11.1
+git tag v0.12.0
+git push origin v0.12.0
 ```
 
 ## 安全与脱敏

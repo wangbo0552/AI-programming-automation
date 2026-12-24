@@ -2,15 +2,22 @@
 
 All notable changes to this project are documented here.
 
-## 0.11.1 - 2026-12-23
+## 0.12.0 - 2026-12-24
 
 ### Added
 
-- agent_dag.py: schema-1 DAG validation, conservative write-set conflict
-  grouping and Git worktree preparation. Only the first ready wave is created
-  from a shared base; dependent tasks require an explicitly integrated base.
-- init_workspace.sh now copies and version-checks agent_dag.py with the other
-  project-local workflow scripts.
+- `scripts/agent_dag.py`: schema-1 DAG validation, conservative write-set
+  conflict grouping and Git worktree preparation. Only the first ready wave is
+  created from a shared base; dependent tasks require an explicitly integrated
+  base.
+- `init_workspace.sh` now copies and version-checks `agent_dag.py` with the
+  other project-local workflow scripts.
+
+### Changed
+
+- Bump plugin and marketplace metadata to `0.12.0`.
+
+## 0.11.1 - 2026-12-23
 
 ### Fixed
 
