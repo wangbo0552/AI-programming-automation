@@ -29,6 +29,7 @@ SCRIPTS=(
     flow_check.py
     doctor.py
     uia_to_cases.py
+    agent_dag.py
 )
 
 usage()
