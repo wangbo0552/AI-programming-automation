@@ -319,15 +319,25 @@ def complete_task(*, repo: Path, state_dir: Path, task_id: str, review_record: P
     if task is None or task["status"] != "REVIEWING":
         raise CoordinatorError("task must be REVIEWING before completion")
     runs_dir = state_dir / "runs" / task_id
-    reports = sorted(runs_dir.glob("attempt-*/run.json"))
+    reports = sorted(
+        runs_dir.glob("attempt-*/run.json"),
+        key=lambda path: int(path.parent.name.removeprefix("attempt-")),
+    )
     if not reports:
         raise CoordinatorError("no successful worker run report exists")
     report = json.loads(reports[-1].read_text(encoding="utf-8"))
+    if report.get("task_id") != task_id or report.get("status") != "REVIEWING" or report.get("exit_code") != 0:
+        raise CoordinatorError("latest worker report is not a successful REVIEWING result")
     record = _read_json(review_record, "review record")
     source_sha = report.get("source_commit_sha")
+    if not isinstance(source_sha, str) or not SHA_RE.fullmatch(source_sha):
+        raise CoordinatorError("worker report has no valid source commit SHA")
     reviewed = record.get("reviewed_commit_sha")
     integrated = record.get("integrated_commit_sha")
-    artifact = Path(record.get("review_artifact", ""))
+    artifact_value = record.get("review_artifact")
+    if not isinstance(artifact_value, str) or not artifact_value.strip():
+        raise CoordinatorError("review_artifact path is required")
+    artifact = Path(artifact_value)
     if record.get("schema") != 1 or record.get("status") != "APPROVED":
         raise CoordinatorError("review record must be schema 1 and APPROVED")
     if record.get("task_id") != task_id or not isinstance(record.get("reviewer_id"), str) or not record["reviewer_id"].strip():
@@ -344,8 +354,6 @@ def complete_task(*, repo: Path, state_dir: Path, task_id: str, review_record: P
         raise CoordinatorError("integrated commit does not contain the reviewed worker commit")
     if not _ancestor(repo, integrated, base):
         raise CoordinatorError("integrated commit is not contained in selected base")
-    if not _ancestor(repo, base, base):
-        raise CoordinatorError("invalid base")
     final = _runtime(runtime_script, state_dir, "transition", "--task", task_id, "--to", "COMPLETED",
                      "--commit", integrated)
     return {"status": final["tasks"][task_id]["status"], "task_id": task_id,
