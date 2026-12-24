@@ -109,3 +109,13 @@ that skill triggers.
 - Do not add a second copy of a rule to README, METHODOLOGY, TESTING or the
   CLAUDE snippet. `RuleOwnershipTest` enforces the snippet budget, the
   documentation budgets and the ownership table.
+
+
+## Agent runtime (optional)
+
+The parallel subagent path is split into two explicit primitives:
+
+- `agent_dag.py`: validates dependencies/write sets and prepares isolated worktrees; it does not dispatch agents or integrate branches.
+- `agent_runtime.py`: records lifecycle events in an append-only log and rebuilds a state projection under a cross-platform writer lock. Leases make abandoned active tasks detectable; retries remain explicit.
+
+The event log is the runtime source of truth; the JSON projection is disposable. Agent adapters, dispatch, global concurrency limits and merge orchestration are intentionally not part of this increment. See [AGENT_DAG.md](AGENT_DAG.md) and [AGENT_RUNTIME.md](AGENT_RUNTIME.md).

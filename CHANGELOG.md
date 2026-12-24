@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented here.
 
+## 0.13.0 - 2026-12-24
+
+### Added
+
+- `scripts/agent_runtime.py`: durable task lifecycle management backed by an
+  append-only `events.jsonl` log and a rebuildable atomic `state.json`
+  projection.
+- Explicit task state transitions, dependency completion gates, commit SHA
+  provenance, retry attempts, start-time leases, heartbeats and stale-lease
+  reconciliation.
+- Cross-platform writer locking and runtime recovery tests, including
+  concurrent task claims.
+- Runtime workspace initialization/Doctor checks and
+  `docs/AGENT_RUNTIME.md` operating guidance.
+
+### Changed
+
+- Bump plugin and marketplace metadata to `0.13.0`.
+- Extend the shared contracts, CLI reference, architecture and README for the
+  optional local Agent Runtime.
+
+### Scope
+
+- Agent dispatch, model adapters, automatic retries, branch merging and
+  worktree cleanup remain explicit coordinator responsibilities.
+
 ## 0.12.0 - 2026-12-24
 
 ### Added

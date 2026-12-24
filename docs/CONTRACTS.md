@@ -286,3 +286,15 @@ Worktree creation rules:
 - Use task <id> for a later task only after its prerequisites have been integrated; pass the commit/ref that contains those integrated changes as base. The caller is responsible for verifying dependency integration.
 - The primary repository must be clean before creation. A matching existing worktree path/branch is reused; an unrelated existing path or branch is rejected rather than overwritten.
 - The planner never launches agents, merges branches, commits, pushes, deletes worktrees or resolves merge conflicts. Those actions remain explicit coordinator responsibilities.
+
+## 10. Agent runtime event log
+
+The optional `agent_runtime.py` uses schema 1 JSONL events as the authoritative history; `state.json` is a rebuildable projection and must never be edited as the source of truth.
+
+- Event envelope: `schema`, monotonically increasing `seq`, unique `event_id`, `kind`, UTC `timestamp`; event-specific fields follow.
+- Event kinds: `plan_created`, `task_created`, `transition`, `heartbeat`.
+- Task states: `PENDING`, derived `READY`, `RUNNING`, `REVIEWING`, `FIXING`, `COMPLETED`, `FAILED`, `CANCELLED`.
+- A task becomes `READY` only when every dependency is `COMPLETED`. `COMPLETED` requires a 40-character commit SHA. `FAILED` requires a reason. Retry is explicit: `FAILED|CANCELLED -> READY -> RUNNING`.
+- Active states use a lease. Expired leases are reconciled to `FAILED`; no automatic retry or agent relaunch occurs.
+- The event log is append-only. A malformed or discontinuous log fails closed. The projection is atomically replaced after each event and can be rebuilt from the log.
+- Runtime locking is advisory and local-filesystem scoped. Do not share one state directory across hosts or network filesystems.

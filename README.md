@@ -17,10 +17,10 @@
 | 类型 | 内容 |
 |---|---|
 | Skills | `ai-feature-flow`、`ai-brainstorm`、`ai-tdd`、`ai-debug`、`ai-subagent-dev`、`ai-test-flow`、`ai-verify`、`ai-risk-review` |
-| Scripts | `verify.sh`、`flow_check.py`、`doctor.py`、`project_profile.py`、`preflight.py`、`e2e_report.py`、`uia_to_cases.py`、`db_snapshot.py`、`package_verify.py`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py`、`session_status.py`、`agent_dag.py` |
+| Scripts | `verify.sh`、`flow_check.py`、`doctor.py`、`project_profile.py`、`preflight.py`、`e2e_report.py`、`uia_to_cases.py`、`db_snapshot.py`、`package_verify.py`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py`、`session_status.py`、`agent_dag.py`、`agent_runtime.py` |
 | Hooks | `hooks/hooks.json`：SessionStart 自动注入 `flow_check.py --status`（仅项目存在 `.claude/ai` 工件时） |
 | Templates | `workflow.env.example`、`CLAUDE.snippet.md`、`tier1.md`、`ui-smoke/`、`e2e/`、`data-migration/`、个人测试体系 |
-| Docs | `docs/METHODOLOGY.md`（方法与反模式）、`docs/CONTRACTS.md`（机器契约与规则归属）、`docs/TESTING.md`（Windows 测试环境细节）、`docs/ARCHITECTURE.md`、`docs/REFERENCE.md`、`docs/AGENT_DAG.md` |
+| Docs | `docs/METHODOLOGY.md`（方法与反模式）、`docs/CONTRACTS.md`（机器契约与规则归属）、`docs/TESTING.md`（Windows 测试环境细节）、`docs/ARCHITECTURE.md`、`docs/REFERENCE.md`、`docs/AGENT_DAG.md`、`docs/AGENT_RUNTIME.md` |
 | Marketplace | 仓库根目录同时是 marketplace，可直接安装 |
 
 设计目标只有一个：**让“完成”有证据，让“评审”有独立性，让长任务不再靠一个会话硬撑。**
@@ -110,6 +110,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 | `scripts/behavior_diff.py` | 与主分支的差异审计：公共 API、测试、文档、大改动、共享文件 |
 | `scripts/format_changed.py` | 只格式化 git 改动行（含暂存区与 `--base` 分支差异），避免全仓重排 |
 | `scripts/session_metrics.py` | 从会话转录统计成本、时长、工具调用、构建/测试次数、token 与子代理开销 |
+| `scripts/agent_dag.py` / `scripts/agent_runtime.py` | DAG 依赖与写集规划、Worktree 准备、事件溯源任务状态/租约恢复；详见 `docs/AGENT_DAG.md` 与 `docs/AGENT_RUNTIME.md` |
 
 完整 CLI 参数、环境变量与 JSON 字段见 [`docs/REFERENCE.md`](docs/REFERENCE.md)；退出码、工件 schema 等共享常量见 [`docs/CONTRACTS.md`](docs/CONTRACTS.md)。`verify.sh` 的配置样例是 `templates/workflow.env.example`：没有任何已配置步骤被执行时报告 `RESULT: SKIP` 并以 3 退出；只有实际执行了至少一个步骤才会出现 `RESULT: PASS`（确需空跑时加 `--allow-empty`）。
 
@@ -164,7 +165,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 ├── hooks/hooks.json         SessionStart → scripts/session_status.py
 ├── skills/                  八个技能；各 SKILL.md 是其规则的唯一权威
 │   └── */                   按需附 references/（debug、tdd）或 prompts/（subagent-dev）
-├── scripts/                 14 个独立 CLI（见上表）
+├── scripts/                 15 个独立 CLI（见上表）
 ├── templates/               工件骨架、评审 brief、workflow.env 样例、ui-smoke/e2e/data-migration/personal-test
 ├── evals/skill-routing/     13 个技能路由评测用例
 ├── examples/minimal/        假项目配置示例
@@ -203,8 +204,8 @@ claude plugin eval . --case skill-routing/test-flow --runs 1 --max-cost-usd 2 --
 发布版本：
 
 ```bash
-git tag v0.12.0
-git push origin v0.12.0
+git tag v0.13.0
+git push origin v0.13.0
 ```
 
 ## 安全与脱敏
