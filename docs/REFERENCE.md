@@ -22,6 +22,7 @@ Command-line and output reference. Shared constants and artifact fields are in
 | `behavior_diff.py` | `--base`, `--include-dir`, `--test-prefix`, `--large-threshold`, `--out` | 0/2 |
 | `format_changed.py` | `--dry-run`, `--all`, `--base` | 0/1/2 |
 | `session_metrics.py` | `--root`, `--since`, `--until`, `--out` | 0/2 |
+| `agent_dag.py` | JSON plan, `--repo`, `--base`, `--worktree-root`, `--task` | 0 PASS / 1 FAIL |
 | `check.sh` | none | 0/1 |
 
 ## Environment variables
@@ -47,7 +48,10 @@ Command-line and output reference. Shared constants and artifact fields are in
 | `doctor.json` | `{status, root, workspace, strict, checks[]}` |
 
 All readers accept UTF-8 with or without a BOM, matching PowerShell 5.1
-output on Windows.
+output on Windows. agent_dag.py requires a schema-1 DAG plan; when creating
+worktrees, --base is mandatory. Without --task, it prepares only the first
+ready wave. A later dependent task must use --task <id> with a base commit
+that already contains its integrated prerequisites.
 
 `preflight.py` resolves relative paths against the containing git repository
 root, falling back to the configuration file directory outside git.

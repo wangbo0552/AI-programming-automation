@@ -1,6 +1,6 @@
 ---
 name: ai-subagent-dev
-description: 用独立上下文的子代理逐任务执行已冻结的实现计划：生成任务 brief、派实现子代理、派独立任务评审（规格符合 + 代码质量）、限定范围修复循环，最后由独立上下文/新会话做整分支终审（不同模型可选）；用于任务基本独立、已冻结计划的多任务实现；不用于制定计划（用 ai-feature-flow）、单任务或强耦合内联实现、替代整分支风险评审（用 ai-risk-review）或测试执行（用 ai-test-flow）。Execute a frozen plan task-by-task with fresh implementer subagents, independent task reviewers (spec compliance + code quality) and a scoped fix loop, then whole-branch final review; not for planning (ai-feature-flow), single or tightly-coupled inline tasks, whole-branch risk review (ai-risk-review) or test execution (ai-test-flow).
+description: 用独立上下文子代理执行已冻结计划，支持串行或可选 DAG 并行：生成任务 brief、独立评审、限定范围修复，并由独立上下文做整分支终审；DAG 模式要求明确写入范围和隔离 worktree；不用于制定计划（ai-feature-flow）、单任务或强耦合内联实现、整分支风险评审（ai-risk-review）或测试执行（ai-test-flow）。Execute frozen plans with serial or opt-in DAG-parallel subagents, independent reviews, scoped fixes and whole-branch final review; DAG mode requires declared write sets and isolated worktrees; not for planning, single/tightly-coupled tasks, whole-branch review or test execution.
 ---
 
 # AI Subagent Dev
@@ -57,9 +57,21 @@ description: 用独立上下文的子代理逐任务执行已冻结的实现计�
    - task brief 必须自包含：目标、范围/文件白名单、冻结接口、验收标准、测试与验证命令、失败路径要求、依赖、禁止事项。可从 `plan.md` 任务行和 `templates/port-task-brief.md` 提炼；
    - 在 `ledger.md` 的 `## Tasks` 中写入任务行（状态 `doing`），并记录派发前 `BASE=$(git rev-parse HEAD)`。
 
+## 可选 DAG 并行模式
+
+默认仍使用下方串行任务循环。只有在计划已冻结、任务边界清晰且写入路径可声明时，才可选择 DAG 并行模式：
+
+1. 在 `.claude/ai/agent-plan.json` 声明任务 `id`、`depends_on`、`paths`；`paths` 是任务写入范围，不是参考文件清单。
+2. 计划必须使用 schema 1，并声明 paths 写入范围；每个路径表示文件或目录写入根，支持末尾 /* / **，父子目录重叠视为冲突。运行 `python .claude/ai/agent_dag.py .claude/ai/agent-plan.json` 预览执行 wave。脚本只负责依赖校验、拓扑分 wave 和保守冲突串行化，不会启动模型 Agent。
+3. 创建工作区时必须显式提供 --base。默认命令 `python .claude/ai/agent_dag.py .claude/ai/agent-plan.json --repo . --base HEAD --worktree-root .claude/ai/worktrees` 只创建首个 ready wave，避免下游任务从不含上游提交的旧 Base 创建。依赖任务必须等上游任务集成后，使用 `--task <id> --base <集成后的 commit>` 单独创建 Worktree。
+4. 每个任务仍必须执行本技能的 brief、实现、独立评审、修复复审和账本记录；wave 结束后检查任务报告，再进入下一 wave。
+5. 所有任务完成后仍执行整分支 `ai-risk-review` 和 `ai-verify` / `flow_check.py` 交付门禁。
+
+安全边界：未声明 paths 的任务按未知写集处理并单独串行；共享接口、生成文件、构建配置或写入范围重叠的任务不得并行。创建前主工作区必须干净；已存在的匹配 Worktree 可复用，但不会覆盖其他路径或已有分支。脚本不会自动合并分支、删除 worktree、推送或创建 PR。若工具不支持真正并发子代理，按 wave 顺序逐个执行，不得声称已并行。
+
 ## 任务循环
 
-一次只派一个实现子代理，避免同一工作区冲突。
+默认串行模式一次只派一个实现子代理，避免同一工作区冲突；DAG 模式仅在上述隔离条件满足时允许同一 wave 的任务并行。
 
 ### 1. 派实现子代理
 

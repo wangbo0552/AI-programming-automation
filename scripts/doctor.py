@@ -32,6 +32,7 @@ REQUIRED_SCRIPTS = (
     "flow_check.py",
     "doctor.py",
     "uia_to_cases.py",
+    "agent_dag.py",
 )
 CONFIG_RE = re.compile(
     r"^(BUILD_[A-Z_]+_CMD|TEST_CMDS|TEST_EXES|GUI_SMOKE_CMD)=(.+)$"

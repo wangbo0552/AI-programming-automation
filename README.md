@@ -17,10 +17,10 @@
 | 类型 | 内容 |
 |---|---|
 | Skills | `ai-feature-flow`、`ai-brainstorm`、`ai-tdd`、`ai-debug`、`ai-subagent-dev`、`ai-test-flow`、`ai-verify`、`ai-risk-review` |
-| Scripts | `verify.sh`、`flow_check.py`、`doctor.py`、`project_profile.py`、`preflight.py`、`e2e_report.py`、`uia_to_cases.py`、`db_snapshot.py`、`package_verify.py`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py`、`session_status.py` |
+| Scripts | `verify.sh`、`flow_check.py`、`doctor.py`、`project_profile.py`、`preflight.py`、`e2e_report.py`、`uia_to_cases.py`、`db_snapshot.py`、`package_verify.py`、`behavior_diff.py`、`format_changed.py`、`session_metrics.py`、`session_status.py`、`agent_dag.py` |
 | Hooks | `hooks/hooks.json`：SessionStart 自动注入 `flow_check.py --status`（仅项目存在 `.claude/ai` 工件时） |
 | Templates | `workflow.env.example`、`CLAUDE.snippet.md`、`tier1.md`、`ui-smoke/`、`e2e/`、`data-migration/`、个人测试体系 |
-| Docs | `docs/METHODOLOGY.md`（方法与反模式）、`docs/CONTRACTS.md`（机器契约与规则归属）、`docs/TESTING.md`（Windows 测试环境细节）、`docs/ARCHITECTURE.md`、`docs/REFERENCE.md` |
+| Docs | `docs/METHODOLOGY.md`（方法与反模式）、`docs/CONTRACTS.md`（机器契约与规则归属）、`docs/TESTING.md`（Windows 测试环境细节）、`docs/ARCHITECTURE.md`、`docs/REFERENCE.md`、`docs/AGENT_DAG.md` |
 | Marketplace | 仓库根目录同时是 marketplace，可直接安装 |
 
 设计目标只有一个：**让“完成”有证据，让“评审”有独立性，让长任务不再靠一个会话硬撑。**
@@ -164,7 +164,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 ├── hooks/hooks.json         SessionStart → scripts/session_status.py
 ├── skills/                  八个技能；各 SKILL.md 是其规则的唯一权威
 │   └── */                   按需附 references/（debug、tdd）或 prompts/（subagent-dev）
-├── scripts/                 13 个独立 CLI（见上表）
+├── scripts/                 14 个独立 CLI（见上表）
 ├── templates/               工件骨架、评审 brief、workflow.env 样例、ui-smoke/e2e/data-migration/personal-test
 ├── evals/skill-routing/     13 个技能路由评测用例
 ├── examples/minimal/        假项目配置示例
