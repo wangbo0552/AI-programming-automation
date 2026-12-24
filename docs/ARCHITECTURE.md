@@ -45,10 +45,14 @@ artifacts     baseline.md, plan.md, ledger.md, tier1.md,
 
 | Kind | Files | Portability |
 |---|---|---|
-| Core protocol | `init_workspace.sh`, `project_profile.py`, `verify.sh`, `preflight.py`, `e2e_report.py`, `uia_to_cases.py`, `db_snapshot.py`, `package_verify.py`, `flow_check.py`, `doctor.py`, `check.sh` | command-driven; usable across projects |
+| Core protocol | `init_workspace.sh`, `project_profile.py`, `verify.sh`, `preflight.py`, `e2e_report.py`, `uia_to_cases.py`, `db_snapshot.py`, `package_verify.py`, `flow_check.py`, `doctor.py`, `agent_dag.py`, `check.sh` | command-driven; usable across projects |
 | C/C++ adapters | `behavior_diff.py` (include/tests layout), `format_changed.py` (clang-format, VS 2022 search) | replace or configure for another toolchain |
 | Claude Code adapter | `session_metrics.py` (transcript JSONL, subagents), `hooks/hooks.json` + `session_status.py` (SessionStart status injection) | tied to the Claude Code transcript and hook format |
 | Windows UI adapter | `templates/ui-smoke/uia_smoke.ps1` | Windows UI Automation only |
+
+agent_dag.py is an optional orchestration utility: it validates task DAGs,
+computes conservative execution waves and prepares Git worktrees; it does not
+dispatch model agents or integrate branches.
 
 Keeping adapters as standalone files means a toolchain change touches one
 script, not the workflow.
@@ -68,7 +72,7 @@ is a desktop settings smoke; migration cases live under `templates/data-migratio
 ## Why the directories are still flat
 
 The repository has one plugin, eight skills (four workflow and four method
-skills) and a dozen scripts. A
+skills) and fourteen scripts. A
 `core/` + `adapters/` directory split would express the table above more
 strongly, but it would also churn every copy path, test and README. The current
 compromise is an explicit core/adapter table and a documented contract; revisit
