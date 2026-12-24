@@ -30,25 +30,29 @@ class AgentAdapter(Protocol):
     def build_command(self, values: dict[str, str]) -> list[str]: ...
 
 
+def _format_command(template: list[str], values: dict[str, str]) -> list[str]:
+    result = []
+    for token in template:
+        try:
+            for _, field, spec, conversion in Formatter().parse(token):
+                if field is not None and field not in ALLOWED_FIELDS:
+                    raise CoordinatorError("unsupported adapter placeholder: {%s}" % field)
+                if spec or conversion:
+                    raise CoordinatorError("adapter placeholders do not allow format specs/conversions")
+            result.append(token.format_map(values))
+        except (KeyError, ValueError) as exc:
+            if isinstance(exc, CoordinatorError):
+                raise
+            raise CoordinatorError("invalid adapter command: %s" % exc) from exc
+    return result
+
+
 class CommandTemplateAdapter:
     def __init__(self, adapter_id: str, command: list[str]):
         self.adapter_id, self.command = adapter_id, command
 
     def build_command(self, values: dict[str, str]) -> list[str]:
-        result = []
-        for token in self.command:
-            try:
-                for _, field, spec, conversion in Formatter().parse(token):
-                    if field is not None and field not in ALLOWED_FIELDS:
-                        raise CoordinatorError("unsupported adapter placeholder: {%s}" % field)
-                    if spec or conversion:
-                        raise CoordinatorError("adapter placeholders do not allow format specs/conversions")
-                result.append(token.format_map(values))
-            except (KeyError, ValueError) as exc:
-                if isinstance(exc, CoordinatorError):
-                    raise
-                raise CoordinatorError("invalid adapter command: %s" % exc) from exc
-        return result
+        return _format_command(self.command, values)
 
 
 def _run(argv: list[str], cwd: Path | None = None, timeout: int | None = None):
