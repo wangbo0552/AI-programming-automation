@@ -45,7 +45,7 @@ artifacts     baseline.md, plan.md, ledger.md, tier1.md,
 
 | Kind | Files | Portability |
 |---|---|---|
-| Core protocol | `init_workspace.sh`, `project_profile.py`, `verify.sh`, `preflight.py`, `e2e_report.py`, `uia_to_cases.py`, `db_snapshot.py`, `package_verify.py`, `flow_check.py`, `doctor.py`, `agent_dag.py`, `check.sh` | command-driven; usable across projects |
+| Core protocol | `init_workspace.sh`, `project_profile.py`, `verify.sh`, `preflight.py`, `e2e_report.py`, `uia_to_cases.py`, `db_snapshot.py`, `package_verify.py`, `flow_check.py`, `doctor.py`, `agent_dag.py`, `agent_runtime.py`, `agent_coordinator.py`, `check.sh` | command-driven; usable across projects |
 | C/C++ adapters | `behavior_diff.py` (include/tests layout), `format_changed.py` (clang-format, VS 2022 search) | replace or configure for another toolchain |
 | Claude Code adapter | `session_metrics.py` (transcript JSONL, subagents), `hooks/hooks.json` + `session_status.py` (SessionStart status injection) | tied to the Claude Code transcript and hook format |
 | Windows UI adapter | `templates/ui-smoke/uia_smoke.ps1` | Windows UI Automation only |
@@ -119,3 +119,18 @@ The parallel subagent path is split into two explicit primitives:
 - `agent_runtime.py`: records lifecycle events in an append-only log and rebuilds a state projection under a cross-platform writer lock. Leases make abandoned active tasks detectable; retries remain explicit.
 
 The event log is the runtime source of truth; the JSON projection is disposable. Agent adapters, dispatch, global concurrency limits and merge orchestration are intentionally not part of this increment. See [AGENT_DAG.md](AGENT_DAG.md) and [AGENT_RUNTIME.md](AGENT_RUNTIME.md).
+
+
+## Agent coordinator (0.14.0)
+
+`agent_coordinator.py` is the orchestration boundary between the declarative
+DAG, durable Runtime and a provider-specific command adapter. It launches one
+local worker at a time using an argv template and `shell=False`, supervises
+its process and lease, captures a run report and enforces declared task write
+paths. It uses the existing DAG and Runtime CLIs rather than duplicating their
+state machines.
+
+Worker success is not task completion: the coordinator enters `REVIEWING`.
+An explicit independent-review record plus verified integration ancestry is
+required before Runtime enters `COMPLETED`. Automatic review, branch merges,
+pushes and worktree cleanup remain out of scope.

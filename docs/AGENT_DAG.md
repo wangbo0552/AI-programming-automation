@@ -76,3 +76,18 @@ The coordinator remains responsible for:
 The tool never launches a model, merges branches, deletes worktrees, pushes
 branches or creates pull requests. Keep the serial workflow for tightly
 coupled tasks, unknown write sets or environments without concurrent subagents.
+
+
+## Coordinator (0.14.0)
+
+`agent_coordinator.py` is a separate single-worker dispatcher layered on top
+of the DAG planner and Runtime. It creates one task worktree, starts one
+configured local CLI adapter, renews the worker lease, captures output and
+checks the task's committed write set. A successful process enters
+`REVIEWING`; it does not complete the task or unlock dependents.
+
+After an independent reviewer approves the worker commit and that commit is
+integrated into the selected base, an explicit review record is supplied to
+the Coordinator's `complete` command. The Coordinator verifies ancestry before
+recording `COMPLETED`. It does not merge branches, push, create PRs or delete
+worktrees. See [AGENT_COORDINATOR.md](AGENT_COORDINATOR.md).

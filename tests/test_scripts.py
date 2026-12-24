@@ -848,6 +848,7 @@ class InitWorkspaceTest(unittest.TestCase):
             "uia_to_cases.py",
             "agent_dag.py",
             "agent_runtime.py",
+            "agent_coordinator.py",
             "workflow.env",
             "VERSION",
         ):
@@ -2377,6 +2378,7 @@ class DoctorTest(unittest.TestCase):
         "uia_to_cases.py",
         "agent_dag.py",
         "agent_runtime.py",
+        "agent_coordinator.py",
     )
 
     def setUp(self):
@@ -2429,6 +2431,12 @@ class DoctorTest(unittest.TestCase):
         result = self.run_doctor()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("script.agent_runtime.py", result.stdout)
+
+    def test_missing_agent_coordinator_fails(self):
+        (self.work / "agent_coordinator.py").unlink()
+        result = self.run_doctor()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("script.agent_coordinator.py", result.stdout)
 
     def test_clang_format_env_is_detected(self):
         fake = self.root / ("clang-format.exe" if os.name == "nt" else "clang-format")

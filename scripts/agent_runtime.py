@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA = 1
-ACTIVE = {"RUNNING", "REVIEWING", "FIXING"}
+ACTIVE = {"RUNNING", "FIXING"}
 _LOCAL_LOCKS: dict[str, threading.RLock] = {}
 _LOCAL_LOCKS_GUARD = threading.Lock()
 TRANSITIONS = {
@@ -130,7 +130,7 @@ def _project(events: list[dict[str, Any]]) -> dict[str, Any]:
                 raise ValueError("invalid transition history for task: " + str(task_id))
             task["status"] = event["to_state"]
             task["updated_at"] = event["timestamp"]
-            if event["to_state"] == "RUNNING":
+            if event["to_state"] in ACTIVE:
                 task["attempt"] += 1
                 task["agent_id"] = event.get("agent_id")
                 task["lease_expires_at"] = event.get("lease_expires_at")
@@ -239,9 +239,9 @@ def transition(state_dir: Path, task_id: str, target: str, *, agent_id: str | No
         current = task["status"]
         if target not in TRANSITIONS.get(current, set()):
             raise ValueError("transition not allowed: %s -> %s" % (current, target))
-        if target == "RUNNING" and not agent_id:
-            raise ValueError("agent_id is required when starting a task")
-        if target == "RUNNING" and (lease_seconds < 1 or lease_seconds > 86400):
+        if target in ACTIVE and not agent_id:
+            raise ValueError("agent_id is required when starting worker execution")
+        if target in ACTIVE and (lease_seconds < 1 or lease_seconds > 86400):
             raise ValueError("lease_seconds must be between 1 and 86400")
         if target == "COMPLETED":
             if not isinstance(commit_sha, str) or len(commit_sha) != 40 or any(c not in "0123456789abcdef" for c in commit_sha.lower()):
@@ -253,7 +253,7 @@ def transition(state_dir: Path, task_id: str, target: str, *, agent_id: str | No
         if target == "RUNNING" and any(state["tasks"][dep]["status"] != "COMPLETED" for dep in task["depends_on"]):
             raise ValueError("task prerequisites are not completed")
         lease_expires_at = None
-        if target == "RUNNING":
+        if target in ACTIVE:
             expiry = time.time() + lease_seconds
             lease_expires_at = datetime.fromtimestamp(expiry, timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
         _append(state_dir, events, "transition", task_id=task_id, from_state=current,

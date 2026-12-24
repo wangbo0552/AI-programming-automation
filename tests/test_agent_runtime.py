@@ -91,6 +91,23 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertCountEqual(outcomes, ["claimed", "rejected"])
         self.assertEqual(snapshot(self.state_dir)["tasks"]["camera"]["attempt"], 1)
 
+    def test_reviewing_waits_for_review_without_an_execution_lease(self):
+        initialize(self.state_dir, [{"id": "camera"}])
+        transition(self.state_dir, "camera", "RUNNING", agent_id="worker")
+        state = transition(self.state_dir, "camera", "REVIEWING")
+        self.assertIsNone(state["tasks"]["camera"]["lease_expires_at"])
+        state = reconcile(self.state_dir, now_epoch=4102444800)
+        self.assertEqual(state["tasks"]["camera"]["status"], "REVIEWING")
+        self.assertEqual(state["expired_tasks"], [])
+
+    def test_fixing_starts_a_new_worker_lease(self):
+        initialize(self.state_dir, [{"id": "camera"}])
+        transition(self.state_dir, "camera", "RUNNING", agent_id="worker")
+        transition(self.state_dir, "camera", "REVIEWING")
+        state = transition(self.state_dir, "camera", "FIXING", agent_id="fixer")
+        self.assertIsNotNone(state["tasks"]["camera"]["lease_expires_at"])
+        self.assertEqual(state["tasks"]["camera"]["agent_id"], "fixer")
+
     def test_heartbeat_and_expired_lease_reconciliation(self):
         initialize(self.state_dir, [{"id": "camera"}])
         transition(self.state_dir, "camera", "RUNNING", agent_id="worker")

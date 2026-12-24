@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here.
 
+## 0.14.0 - 2026-12-24
+
+### Added
+
+- `scripts/agent_coordinator.py`: provider-neutral single-worker dispatch over
+  the schema-1 DAG and durable Agent Runtime.
+- Configurable argv-based CLI adapters (no shell execution), process/lease
+  supervision, per-attempt logs and run reports.
+- Task write-set enforcement; successful workers enter `REVIEWING` and do not
+  unlock dependencies until explicit review approval and integrated commit
+  ancestry are verified.
+- `docs/AGENT_COORDINATOR.md` and an adapter configuration example.
+
+### Fixed
+
+- Runtime leases now cover active worker states `RUNNING` and `FIXING`, not
+  `REVIEWING`; a long review wait no longer expires as a dead worker.
+- Workspace initialization and Doctor now include the Coordinator script.
+
+### Scope
+
+- This increment dispatches one local worker at a time. Automatic review,
+  branch merging, pushing, parallel worker pools and worktree cleanup remain
+  explicit coordinator/operator responsibilities.
+
 ## 0.13.0 - 2026-12-24
 
 ### Added

@@ -31,6 +31,7 @@ SCRIPTS=(
     uia_to_cases.py
     agent_dag.py
     agent_runtime.py
+    agent_coordinator.py
 )
 
 usage()
