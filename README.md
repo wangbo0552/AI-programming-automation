@@ -164,7 +164,7 @@ claude plugin install ai-workflow --marketplace wangbo0552/AI-programming-automa
 ├── hooks/hooks.json         SessionStart → scripts/session_status.py
 ├── skills/                  八个技能；各 SKILL.md 是其规则的唯一权威
 │   └── */                   按需附 references/（debug、tdd）或 prompts/（subagent-dev）
-├── scripts/                 13 个独立 CLI（见上表）
+├── scripts/                 14 个独立 CLI（见上表）
 ├── templates/               工件骨架、评审 brief、workflow.env 样例、ui-smoke/e2e/data-migration/personal-test
 ├── evals/skill-routing/     13 个技能路由评测用例
 ├── examples/minimal/        假项目配置示例
